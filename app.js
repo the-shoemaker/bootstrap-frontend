@@ -1,7 +1,7 @@
 // Tagesplakat: holt die Daten mit jQuery und setzt sie ins Plakat. Gezeichnet wird in ink.js.
 /* global $, L, Highcharts */
 
-import { palette, rgb, still, spark, drop, shake, DotType, Dial, Plotter, Screen, Atlas } from './ink.js';
+import { palette, rgb, still, spark, drop, shake, NeonSign, DotType, Dial, Plotter, Screen, Atlas } from './ink.js';
 
 // Fixe Orte aus der Aufgabenstellung: Wetter für Zürich, Ladestationen ab Winterthur.
 const LAT = 47.3769;
@@ -59,11 +59,12 @@ function connect(selector, action) {
 
 // Minuten bis zum nächsten Sonnenauf- oder -untergang (negativ = Sonne unter dem Horizont).
 const PHASES = [
-  { at: -50, ground: [14, 16, 22], accent: [225, 37, 27] }, // Nacht
-  { at: -24, ground: [36, 50, 122], accent: [245, 197, 66] }, // blaue Stunde
-  { at: -5, ground: [201, 72, 50], accent: [245, 197, 66] }, // Abendrot
-  { at: 12, ground: [242, 182, 50], accent: [225, 37, 27] }, // goldene Stunde
-  { at: 50, ground: [238, 237, 232], accent: [225, 37, 27] }, // Tag
+  // Immer dunkel, damit die Neonröhren leuchten; der Sonnenstand färbt nur den Grund.
+  { at: -50, ground: [3, 3, 6], accent: [255, 42, 109] }, // Nacht
+  { at: -24, ground: [8, 10, 32], accent: [5, 217, 232] }, // blaue Stunde
+  { at: -5, ground: [34, 6, 18], accent: [255, 170, 40] }, // Abendrot
+  { at: 12, ground: [28, 16, 6], accent: [255, 120, 40] }, // goldene Stunde
+  { at: 50, ground: [8, 8, 12], accent: [255, 42, 109] }, // Tag
 ];
 const PAPER = [239, 238, 233];
 const BLACK = [20, 20, 20];
@@ -87,7 +88,7 @@ function paint(hour, sunrise, sunset) {
   style.setProperty('--accent', rgb(palette.accent));
   // Halbton-Katze: auf dunklem Grund helle Punkte, sonst farbige Punkte auf Papier.
   style.setProperty('--cat-dark', rgb(dark ? palette.ground : palette.accent));
-  style.setProperty('--cat-light', rgb(dark ? palette.ink : palette.ground));
+  style.setProperty('--cat-light', rgb(dark ? palette.accent : palette.ground)); // auf Dunkel: helle Bildteile leuchten in Neon
   document.documentElement.classList.toggle('dark', dark);
 }
 
@@ -377,13 +378,13 @@ function setPlace(next) {
   loadMap();
 }
 
-$('#loc-name').on('pointermove', event => {
-  $(event.currentTarget).children().each((_, letter) => {
-    const box = letter.getBoundingClientRect();
-    const near = Math.max(0, 1 - Math.abs(event.clientX - (box.left + box.width / 2)) / 140);
-    letter.style.fontWeight = Math.round(800 - near * near * 600);
-  });
-}).on('pointerleave', event => $(event.currentTarget).children().css('font-weight', ''));
+// Neonschrift für die grossen Zeilen. Klick zerschlägt die Röhre.
+if (!still) {
+  new NeonSign(document.getElementById('loc-name'), 'pink');
+  new NeonSign(document.getElementById('weather-sentence'), 'cyan');
+  const tones = ['violet', 'acid', 'cyan', 'pink'];
+  document.querySelectorAll('.lede').forEach((node, index) => new NeonSign(node, tones[index % tones.length]));
+}
 
 // Laufband mit den wichtigsten Werten in grosser Umrissschrift.
 function showTicker() {
@@ -893,7 +894,7 @@ if (!still && matchMedia('(hover: hover) and (pointer: fine)').matches) {
   $(document).on('pointermove', event => {
     spot.tx = event.clientX;
     spot.ty = event.clientY;
-    $cursor.toggleClass('big', Boolean(event.target.closest('button, a, input, select, textarea, canvas, .leaflet-container, .radar .near')));
+    $cursor.toggleClass('big', Boolean(event.target.closest('button, a, input, select, textarea, canvas, .leaflet-container, .radar .near, .neon')));
     if (!spot.moving) { spot.moving = true; requestAnimationFrame(follow); }
   }).on('pointerleave', () => $cursor.addClass('gone')).on('pointerenter', () => $cursor.removeClass('gone'));
 }
@@ -963,10 +964,10 @@ function frame(now) {
   const sky = numeral.weather;
   if (!still && !document.hidden && sky.fall > 0) {
     const to = (sky.dir + 180) * Math.PI / 180;
-    rainDebt += delta * (sky.snow ? 16 : 10 + sky.fall * 230);
+    rainDebt += delta * (sky.snow ? 14 : 4 + sky.fall * 120);
     while (rainDebt > 1) {
       rainDebt -= 1;
-      drop(Math.random() * innerWidth, -8, Math.sin(to) * sky.wind * 6, sky.snow ? 30 : 320 + Math.random() * 260, sky.snow ? 2 + Math.random() * 1.6 : 1.4 + Math.random() * 1.4, false, sky.snow);
+      drop(Math.random() * innerWidth, -8, Math.sin(to) * sky.wind * 6, sky.snow ? 30 : 520 + Math.random() * 300, sky.snow ? 2 + Math.random() * 1.6 : 1 + Math.random() * 0.8, false, sky.snow);
     }
     if (sky.storm && now > nextFlash) {
       nextFlash = now + 5000 + Math.random() * 7000;
@@ -995,8 +996,12 @@ async function begin() {
     } catch { /* Zürich */ }
   }
   showPlace();
-  loadWeather();
   loadMap().then(loadStations);
+  // Open-Meteo antwortet selten nicht: dann zweimal nachfassen.
+  for (let attempt = 0; attempt < 3 && !weather; attempt += 1) {
+    if (attempt) await new Promise(resolve => { setTimeout(resolve, 3000 * attempt); });
+    await loadWeather();
+  }
 }
 
 document.fonts.load('900 100px Archivo').catch(() => {}).finally(() => { numeral.layout(); priceType.layout(); });

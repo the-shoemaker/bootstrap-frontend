@@ -1,22 +1,23 @@
 /* Tagesplakat: ein Raster, eine Schrift, drei Farben. Linksbündig, grosse Ziffern, viel Weissraum.
    app.js setzt --ground, --ink und --accent je nach Sonnenstand neu; alles andere leitet sich davon ab. */
 :root {
-  --ground: #eeede8;
-  --ink: #141414;
-  --accent: #e1251b;
+  /* Startfarben = Tag. Auch ohne Wetterdaten bleibt das Plakat dunkel. */
+  --ground: #08080c;
+  --ink: #efeee9;
+  --accent: #ff2a6d;
   --soft: color-mix(in srgb, var(--ink) 62%, var(--ground));
   --hair: color-mix(in srgb, var(--ink) 22%, var(--ground));
   --font: Archivo, "Helvetica Neue", Helvetica, Arial, sans-serif;
   --t-caption: .8rem;
   --t-body: 1rem;
-  --t-lede: clamp(1.45rem, 2.3vw, 2.1rem);
-  --t-place: clamp(2.6rem, 6vw, 5rem);
+  --t-lede: clamp(2.2rem, 4.2vw, 3.8rem);
+  --t-place: clamp(3.6rem, 11vw, 11rem);
   --t-price: clamp(3.2rem, 9.5vw, 8.5rem);
   --gutter: clamp(16px, 4vw, 56px);
   --bs-body-font-family: var(--font);
   --bs-body-bg: var(--ground);
   --bs-body-color: var(--ink);
-  --bs-link-color-rgb: 20, 20, 20;
+  --bs-link-color-rgb: 239, 238, 233;
 }
 
 /* Nichts wird innerhalb der Seite abgeschnitten; nur der Fensterrand begrenzt (z. B. das Laufband). */
@@ -111,8 +112,17 @@ a:hover {
   cursor: default;
 }
 
-.place span {
-  transition: font-weight .35s cubic-bezier(.2, .8, .2, 1);
+/* Neon: der echte Text bleibt (lesbar, auswählbar), wird aber durchsichtig; die Röhren liegen darüber. */
+.neon {
+  position: relative;
+  color: transparent !important;
+  cursor: crosshair;
+}
+
+.neon-canvas {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
 }
 
 .meta,
@@ -124,7 +134,7 @@ a:hover {
 }
 
 .meta {
-  margin-top: .6rem;
+  margin-top: 1.4rem;
   color: var(--soft);
 }
 
@@ -408,7 +418,20 @@ input::placeholder {
   line-height: 1.1;
   letter-spacing: -.03em;
   color: transparent;
-  -webkit-text-stroke: 1.5px var(--ink);
+  /* Laufband als Neonröhre: Umriss in Cyan mit Glühen, das ab und zu aussetzt. */
+  -webkit-text-stroke: 2.5px #c8fbff;
+  animation: hum 7s steps(1) infinite;
+}
+
+/* Das Glühen sitzt auf der bewegten Ebene selbst: einmal gerastert, dann nur verschoben. */
+.ticker span {
+  filter: drop-shadow(0 0 3px #05d9e8) drop-shadow(0 0 14px #05d9e8) drop-shadow(0 0 34px rgb(5 217 232 / .7));
+}
+
+@keyframes hum {
+  0%, 61%, 63.5%, 66%, 100% { opacity: 1; }
+  62%, 65% { opacity: .25; }
+  64% { opacity: .8; }
 }
 
 .ticker span {

@@ -25,4 +25,6 @@ Jede Funktion hängt an einem Button und läuft beim Öffnen einmal von selbst.
 - **Eingabefelder**: Tippen lässt Tropfen auf den Strich des Felds fallen, der Fokus zieht einen Akzentstrich, gültige Felder bekommen ein Häkchen, falsche schütteln sich.
 - **Erster Besuch**: ohne gespeicherten Ort wird der ungefähre Standort über die IP-Adresse geschätzt (ipapi.co); schlägt das fehl, bleibt es bei Zürich.
 
+- **Neonröhren**: Ortsname, Wetterwort und Abschnittstitel sind Glasröhren, in denen Leuchtflüssigkeit strömt (`NeonSign` in `ink.js`, Text bleibt im DOM). Ein Klick auf ein Zeichen zerschlägt dessen Glas: Funken, Splitter, ein Schwall Flüssigkeit, dann läuft das Zeichen leer, tropft aus dem Riss und füllt sich nach rund 25 Sekunden wieder. Die Seite ist deshalb immer dunkel; der Sonnenstand tönt nur den Grund.
+
 Bei `prefers-reduced-motion` stehen die Punkte still, Tropfen, Blitz und Flug entfallen. Öffentliche Dienste können Anfragen begrenzen; bei Fehlern den jeweiligen Button nochmals drücken. Der ursprüngliche Strukturentwurf liegt in `wireframe.svg`.

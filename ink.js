@@ -1,7 +1,7 @@
 // Alles, was auf ein <canvas> gezeichnet wird: Punkt-Ziffern, Tagesring, Kursschreiber, Druckraster.
 // Die Farben kommen aus `palette`; app.js färbt sie je nach Sonnenstand um.
 
-export const palette = { ground: [238, 237, 232], ink: [20, 20, 20], accent: [225, 37, 27] };
+export const palette = { ground: [8, 8, 12], ink: [239, 238, 233], accent: [255, 42, 109] };
 export const rgb = (color, alpha = 1) => `rgb(${color.map(Math.round).join(' ')} / ${alpha})`;
 
 const TAU = Math.PI * 2;
@@ -548,6 +548,7 @@ export class Screen {
 // Die Positionen sind Seitenkoordinaten, damit liegende Tropfen mitscrollen.
 const SOLIDS = '.place, .sentence, .facts dd, .lede, .caption, .when, .meta, .solid, .price, .station-list button, input:not(.visually-hidden), select, textarea';
 const drops = [];
+const oozes = []; // hängende Tropfen an Bruchstellen der Neonröhren
 let dropCanvas = null;
 let dropTime = 0;
 let ledges = new Map();
@@ -590,6 +591,68 @@ function letGo(drop) {
   drop.vy = 40;
 }
 
+// Leuchtende Flüssigkeit: ein weicher Hof und ein heller Kern. Fallende Tropfen ziehen sich
+// in Fallrichtung lang, liegende laufen breit.
+function glowShape(context, item, x, y) {
+  const [r, g, b] = item.glow;
+  const speed = Math.hypot(item.vx, item.vy);
+  const stretch = item.rest ? 1 : 1 + Math.min(speed / 260, 2.6);
+  const angle = Math.atan2(item.vy, item.vx) - Math.PI / 2;
+  const wide = item.rest ? 1.5 : 1;
+  const flat = item.rest ? 0.62 : 1;
+  context.save();
+  context.translate(x, y);
+  if (!item.rest) context.rotate(angle);
+  // Additiv gezeichnet: wo sich Tropfen überlagern, leuchtet es heller, wie echtes Licht.
+  context.globalCompositeOperation = 'lighter';
+  context.fillStyle = `rgb(${r} ${g} ${b} / .1)`;
+  context.beginPath();
+  context.ellipse(0, 0, item.r * 5 * wide, item.r * (5 + (stretch - 1)) * flat, 0, 0, TAU);
+  context.fill();
+  context.fillStyle = `rgb(${r} ${g} ${b} / .28)`;
+  context.beginPath();
+  context.ellipse(0, 0, item.r * 2.4 * wide, item.r * (2.4 + (stretch - 1) * 0.6) * flat, 0, 0, TAU);
+  context.fill();
+  context.globalCompositeOperation = 'source-over';
+  context.fillStyle = `rgb(${r} ${g} ${b})`;
+  context.beginPath();
+  context.ellipse(0, item.rest ? 0 : -item.r * (stretch - 1) * 0.5, item.r * wide, item.r * stretch * flat, 0, 0, TAU);
+  context.fill();
+  context.fillStyle = 'rgb(255 255 255 / .85)';
+  context.beginPath();
+  context.ellipse(-item.r * 0.25, -item.r * 0.3, item.r * 0.38 * wide, item.r * 0.45 * flat, 0, 0, TAU);
+  context.fill();
+  context.restore();
+}
+
+// Hängende Tropfen: wachsen an der Bruchstelle, schnüren sich ein und reissen ab.
+function oozeFrame(context, delta, now) {
+  for (let index = oozes.length - 1; index >= 0; index -= 1) {
+    const ooze = oozes[index];
+    if (now > ooze.until && ooze.r < 0.6) { oozes.splice(index, 1); continue; }
+    ooze.r += delta * ooze.rate * (now > ooze.until ? 0 : 1);
+    const hang = 2 + ooze.r * 2.2 + Math.sin(now / 140 + ooze.seed) * 0.6;
+    const x = ooze.x;
+    const y = ooze.y - scrollY;
+    const [r, g, b] = ooze.glow;
+    // Hals: dünner werdende Brücke zur Röhre.
+    context.strokeStyle = `rgb(${r} ${g} ${b})`;
+    context.lineCap = 'round';
+    context.lineWidth = Math.max(0.8, ooze.r * (0.9 - ooze.r / ooze.max * 0.6));
+    context.beginPath();
+    context.moveTo(x, y);
+    context.lineTo(x, y + hang);
+    context.stroke();
+    glowShape(context, { glow: ooze.glow, r: ooze.r, vx: 0, vy: 0, rest: null }, x, y + hang);
+    if (ooze.r >= ooze.max) {
+      drop(x, y + hang, (Math.random() - 0.5) * 20, 40, ooze.r, false, false, { glow: ooze.glow });
+      ooze.r = 0.4;
+      ooze.max = 3 + Math.random() * 2.6;
+      ooze.rate = 1.2 + Math.random() * 3;
+    }
+  }
+}
+
 function dropFrame(now) {
   const delta = Math.min((now - dropTime) / 1000, 0.04);
   dropTime = now;
@@ -599,6 +662,21 @@ function dropFrame(now) {
   const floor = scrollY + height + 60;
   for (let index = drops.length - 1; index >= 0; index -= 1) {
     const drop = drops[index];
+    // Funken: kurz, hell, ohne Aufprall.
+    if (drop.spark) {
+      drop.life -= delta;
+      if (drop.life <= 0) { drops.splice(index, 1); continue; }
+      drop.vy += 900 * delta;
+      drop.x += drop.vx * delta;
+      drop.y += drop.vy * delta;
+      context.strokeStyle = `rgb(255 ${180 + Math.random() * 75} 120 / ${Math.min(1, drop.life * 3)})`;
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.moveTo(drop.x, drop.y - scrollY);
+      context.lineTo(drop.x - drop.vx * 0.025, drop.y - scrollY - drop.vy * 0.025);
+      context.stroke();
+      continue;
+    }
     if (drop.rest) {
       if (now > drop.until) letGo(drop);
     } else {
@@ -613,6 +691,7 @@ function dropFrame(now) {
       drop.x += drop.vx * delta;
       drop.y += drop.vy * delta;
       drop.vx *= 1 - delta * 1.5;
+      if (drop.shard) drop.spin += drop.vr * delta;
       if (drop.vy > 0) {
         for (const ledge of ledges.values()) {
           if (ledge === drop.skip || before + drop.r > ledge.y || drop.y + drop.r < ledge.y || drop.x < ledge.left || drop.x > ledge.right) continue;
@@ -634,30 +713,80 @@ function dropFrame(now) {
       }
       if (drop.y > floor || now - drop.born > 30000) { drops.splice(index, 1); continue; }
     }
-    context.fillStyle = rgb(drop.accent ? palette.accent : palette.ink);
-    context.beginPath();
-    context.arc(drop.x, drop.y - scrollY, drop.r, 0, TAU);
-    context.fill();
+    if (drop.glow) {
+      glowShape(context, drop, drop.x, drop.y - scrollY);
+    } else if (drop.shard) {
+      // Glassplitter: kleines Dreieck, das sich dreht und aufblitzt.
+      context.save();
+      context.translate(drop.x, drop.y - scrollY);
+      context.rotate(drop.spin);
+      context.fillStyle = `rgb(235 245 255 / ${0.35 + 0.5 * Math.abs(Math.sin(drop.spin * 2))})`;
+      context.strokeStyle = 'rgb(20 20 20 / .5)';
+      context.lineWidth = 0.6;
+      context.beginPath();
+      context.moveTo(-drop.r, -drop.r * 0.4);
+      context.lineTo(drop.r * 0.9, -drop.r * 0.7);
+      context.lineTo(drop.r * 0.1, drop.r);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      context.restore();
+    } else if (!drop.rest && !drop.slow && drop.vy > 250) {
+      // Schnell fallend: als Strich, wie Regen auf einem Foto.
+      context.strokeStyle = rgb(drop.accent ? palette.accent : palette.ink, 0.7);
+      context.lineWidth = drop.r * 1.2;
+      context.lineCap = 'round';
+      context.beginPath();
+      context.moveTo(drop.x, drop.y - scrollY);
+      context.lineTo(drop.x - drop.vx * 0.03, drop.y - scrollY - drop.vy * 0.03);
+      context.stroke();
+    } else {
+      context.fillStyle = rgb(drop.accent ? palette.accent : palette.ink);
+      context.beginPath();
+      context.arc(drop.x, drop.y - scrollY, drop.r, 0, TAU);
+      context.fill();
+    }
   }
-  if (drops.length) requestAnimationFrame(dropFrame);
+  oozeFrame(context, delta, now);
+  if (drops.length || oozes.length) requestAnimationFrame(dropFrame);
   else context.clearRect(0, 0, width, height);
 }
 
-// Einen Tropfen an Fensterposition (x, y) loslassen.
-export function drop(x, y, vx = 0, vy = 0, r = 3, accent = false, slow = false) {
-  if (still || drops.length >= 520) return;
+function startDrops() {
   if (!dropCanvas) {
     dropCanvas = document.createElement('canvas');
     dropCanvas.className = 'sparks';
     dropCanvas.setAttribute('aria-hidden', 'true');
     document.body.append(dropCanvas);
   }
-  drops.push({ x, y: y + scrollY, vx, vy, r, accent, slow, rest: null, skip: null, born: performance.now() });
-  if (drops.length === 1) {
+  if (drops.length + oozes.length === 1) {
     dropTime = performance.now();
     survey(dropTime);
     requestAnimationFrame(dropFrame);
   }
+}
+
+// Einen Tropfen an Fensterposition (x, y) loslassen.
+// style: { glow: [r, g, b] } für Leuchtflüssigkeit, { spark: true } für Funken, { shard: true } für Glas.
+export function drop(x, y, vx = 0, vy = 0, r = 3, accent = false, slow = false, style = {}) {
+  if (still || drops.length >= 700) return;
+  drops.push({
+    x, y: y + scrollY, vx, vy, r, accent, slow, rest: null, skip: null, born: performance.now(),
+    glow: style.glow || null,
+    spark: Boolean(style.spark),
+    life: style.spark ? 0.25 + Math.random() * 0.45 : 0,
+    shard: Boolean(style.shard),
+    spin: Math.random() * TAU,
+    vr: (Math.random() - 0.5) * 30,
+  });
+  startDrops();
+}
+
+// An Fensterposition (x, y) beginnt Flüssigkeit zu tropfen, `seconds` lang.
+export function ooze(x, y, glow, seconds = 9) {
+  if (still) return;
+  oozes.push({ x, y: y + scrollY, glow, r: Math.random() * 1.5, max: 3 + Math.random() * 2.6, rate: 3 + Math.random() * 4, seed: Math.random() * 99, until: performance.now() + seconds * 1000 });
+  startDrops();
 }
 
 // Ein Schwall nach oben, z. B. wenn das Formular abgeschickt ist.
@@ -992,11 +1121,11 @@ export class Atlas {
     // Das Schild sitzt über dem Fadenkreuz, damit es weder Ziffern noch Ring verdeckt.
     const boxWidth = Math.max(context.measureText(this.label).width, 150) + 28;
     const left = Math.max(8, Math.min(width - boxWidth - 8, cx - boxWidth / 2));
-    const top = cy - 128;
+    const top = cy + 60; // unter dem Fadenkreuz, wo zwischen Ziffern und Ring Platz ist
     context.globalAlpha = show;
     context.fillStyle = rgb(palette.accent);
     context.fillRect(left, top, boxWidth, 68);
-    context.fillRect(cx - 1, top + 68, 2, 60 - 26 * pulse);
+    context.fillRect(cx - 1, cy + 44, 2, 16);
     context.fillStyle = '#fff';
     context.textBaseline = 'middle';
     context.textAlign = 'left';
@@ -1004,5 +1133,333 @@ export class Atlas {
     context.font = `600 12px ${FONT}`;
     context.fillText(coords, left + 14, top + 50);
     context.globalAlpha = 1;
+  }
+}
+
+/* ---------- Neonröhren ---------- */
+
+// Macht aus einem Textelement eine Neonschrift. Der Text bleibt im DOM (lesbar, auswählbar),
+// wird aber durchsichtig; darüber liegt ein Canvas mit den Röhren. Ein Klick zerschlägt die
+// Röhre an der Stelle: Funken, Glassplitter, dann tropft die leuchtende Füllung heraus.
+// Nach einer Weile zündet die Röhre flackernd neu.
+const NEON = {
+  pink: [255, 42, 109],
+  cyan: [5, 217, 232],
+  violet: [176, 38, 255],
+  acid: [214, 255, 46],
+};
+const signs = new Set();
+let neonTime = 0;
+
+function neonFrame(now) {
+  const delta = Math.min((now - neonTime) / 1000, 0.05);
+  neonTime = now;
+  for (const sign of signs) if (sign.visible) sign.frame(now, delta);
+  requestAnimationFrame(neonFrame);
+}
+
+export class NeonSign {
+  constructor(element, tone = 'pink') {
+    this.element = element;
+    this.glow = NEON[tone] || NEON.pink;
+    this.list = [];
+    this.level = 1;
+    this.stutter = 0;
+    this.nextStutter = performance.now() + 2000 + Math.random() * 6000;
+    this.visible = true;
+    this.seed = Math.random() * 10;
+    this.canvas = document.createElement('canvas');
+    this.canvas.className = 'neon-canvas';
+    this.canvas.setAttribute('aria-hidden', 'true');
+    element.classList.add('neon');
+    element.append(this.canvas);
+    this.back = document.createElement('canvas');
+    this.front = document.createElement('canvas');
+    this.dirty = true;
+    // Text oder Grösse ändern sich: neu zeichnen. Eigene Canvas-Änderungen zählen nicht.
+    new MutationObserver(records => {
+      if (records.some(record => record.target !== this.canvas && !this.canvas.contains(record.target))) this.dirty = true;
+    }).observe(element, { childList: true, subtree: true, characterData: true });
+    new ResizeObserver(() => { this.dirty = true; }).observe(element);
+    new IntersectionObserver(entries => { this.visible = entries[0].isIntersecting; }, { rootMargin: '100px' }).observe(element);
+    element.addEventListener('pointerdown', event => this.smash(event.clientX, event.clientY));
+    signs.add(this);
+    if (signs.size === 1) { neonTime = performance.now(); requestAnimationFrame(neonFrame); }
+  }
+
+  // Jedes Zeichen einzeln vermessen und mit seiner eigenen Schrift merken.
+  measure(box, pad) {
+    const list = [];
+    const walker = document.createTreeWalker(this.element, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    const probe = this.back.getContext('2d');
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const style = getComputedStyle(node.parentElement);
+      const font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const size = parseFloat(style.fontSize);
+      probe.font = font;
+      for (let index = 0; index < node.length; index += 1) {
+        const char = node.data[index];
+        if (!char.trim()) continue;
+        range.setStart(node, index);
+        range.setEnd(node, index + 1);
+        const rect = range.getClientRects()[0];
+        if (!rect) continue;
+        const metrics = probe.measureText(char);
+        const ascent = metrics.fontBoundingBoxAscent;
+        const descent = metrics.fontBoundingBoxDescent;
+        const x = pad + rect.left - box.left;
+        const y = pad + rect.top - box.top + (rect.height - ascent - descent) / 2 + ascent;
+        list.push({
+          char, font, size, x, y,
+          left: x - metrics.actualBoundingBoxLeft,
+          right: x + metrics.actualBoundingBoxRight,
+          top: y - metrics.actualBoundingBoxAscent,
+          bottom: y + metrics.actualBoundingBoxDescent,
+          fill: 1, // Füllstand der Röhre, 0 = leer
+          broken: null,
+        });
+      }
+    }
+    return list;
+  }
+
+  render() {
+    this.dirty = false;
+    const box = this.element.getBoundingClientRect();
+    const size = parseFloat(getComputedStyle(this.element).fontSize) || 20;
+    // Rand fürs Glühen, damit nichts abgeschnitten wird.
+    const pad = Math.ceil(size * 0.75);
+    const list = this.measure(box, pad);
+    // Bruchstellen überleben ein Neuzeichnen, solange das Zeichen an derselben Stelle steht.
+    for (const glyph of list) {
+      const old = this.list.find(item => item.char === glyph.char && Math.abs(item.x - glyph.x) < 2 && Math.abs(item.y - glyph.y) < 2);
+      if (old) Object.assign(glyph, { fill: old.fill, broken: old.broken });
+    }
+    this.list = list;
+    this.pad = pad;
+    this.ratio = Math.min(devicePixelRatio || 1, 2);
+    const { ratio } = this;
+    const width = Math.ceil(box.width + pad * 2);
+    const height = Math.ceil(box.height + pad * 2);
+    this.width = width;
+    this.height = height;
+    Object.assign(this.canvas.style, { left: `${-pad}px`, top: `${-pad}px`, width: `${width}px`, height: `${height}px` });
+    for (const layer of [this.canvas, this.back, this.front]) {
+      layer.width = width * ratio;
+      layer.height = height * ratio;
+    }
+    const tube = Math.max(5, size * 0.1);
+    this.tube = tube;
+    const [r, g, b] = this.glow;
+    const strokeAll = (context, pass) => {
+      Object.assign(context, { lineJoin: 'round', lineCap: 'round', ...pass, shadowBlur: (pass.shadowBlur || 0) * ratio });
+      for (const glyph of list) {
+        context.font = glyph.font;
+        context.strokeText(glyph.char, glyph.x + (pass.dx || 0), glyph.y + (pass.dy || 0));
+      }
+      context.shadowBlur = 0;
+      context.shadowColor = 'transparent';
+    };
+    // Hinten: Schatten an der Wand, dann die Glaswand (Rand hell, Inneres dunkel getönt).
+    const back = this.back.getContext('2d');
+    back.setTransform(ratio, 0, 0, ratio, 0, 0);
+    strokeAll(back, { strokeStyle: 'rgb(0 0 0 / .55)', lineWidth: tube * 1.1, shadowColor: 'rgb(0 0 0 / .8)', shadowBlur: tube * 2.5, dx: tube * 0.9, dy: tube * 1.6 });
+    strokeAll(back, { strokeStyle: 'rgb(220 235 255 / .32)', lineWidth: tube });
+    strokeAll(back, { strokeStyle: 'rgb(8 10 16 / .85)', lineWidth: tube * 0.78 });
+    // Vorne: Glanzlicht oben links und ein schwacher Reflex unten rechts, wie bei einem Glaszylinder.
+    const front = this.front.getContext('2d');
+    front.setTransform(ratio, 0, 0, ratio, 0, 0);
+    strokeAll(front, { strokeStyle: 'rgb(255 255 255 / .55)', lineWidth: tube * 0.14, dx: -tube * 0.24, dy: -tube * 0.24 });
+    strokeAll(front, { strokeStyle: `rgb(${r} ${g} ${b} / .35)`, lineWidth: tube * 0.08, dx: tube * 0.28, dy: tube * 0.26 });
+    // Pro Zeichen ein Hof, damit ein zerbrochenes Zeichen allein dunkel werden kann.
+    for (const glyph of list) {
+      const halo = tube * 5;
+      const sprite = document.createElement('canvas');
+      const w = Math.ceil(glyph.right - glyph.left + halo * 2);
+      const h = Math.ceil(glyph.bottom - glyph.top + halo * 2);
+      sprite.width = w * ratio;
+      sprite.height = h * ratio;
+      const context = sprite.getContext('2d');
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      Object.assign(context, { font: glyph.font, lineJoin: 'round', strokeStyle: `rgb(${r} ${g} ${b} / .55)`, lineWidth: tube * 1.6, shadowColor: `rgb(${r} ${g} ${b})`, shadowBlur: tube * 4.5 * ratio });
+      context.strokeText(glyph.char, glyph.x - glyph.left + halo, glyph.y - glyph.top + halo);
+      glyph.halo = { sprite, x: glyph.left - halo, y: glyph.top - halo, w, h };
+    }
+  }
+
+  smash(clientX, clientY) {
+    if (still) return;
+    if (this.dirty) this.render();
+    const box = this.element.getBoundingClientRect();
+    const x = clientX - box.left + this.pad;
+    const y = clientY - box.top + this.pad;
+    // Getroffen ist das Zeichen, dessen Mitte am nächsten liegt.
+    let hit = null;
+    let best = Infinity;
+    for (const glyph of this.list) {
+      const distance = Math.hypot((glyph.left + glyph.right) / 2 - x, (glyph.top + glyph.bottom) / 2 - y);
+      if (distance < best) { best = distance; hit = glyph; }
+    }
+    if (!hit) return;
+    const now = performance.now();
+    // Risse: ein paar gezackte Linien vom Einschlag weg.
+    const cracks = Array.from({ length: 5 }, () => {
+      let angle = Math.random() * TAU;
+      let px = x;
+      let py = y;
+      const line = [[px, py]];
+      for (let step = 0; step < 4; step += 1) {
+        angle += (Math.random() - 0.5) * 1.1;
+        const length = this.tube * (0.6 + Math.random() * 1.4);
+        px += Math.cos(angle) * length;
+        py += Math.sin(angle) * length;
+        line.push([px, py]);
+      }
+      return line;
+    });
+    hit.broken = { at: now, healAt: now + 20000 + Math.random() * 9000, x, y, cracks };
+    this.stutter = now + 1200; // der ganze Schriftzug zuckt nach dem Schlag
+    for (let n = 0; n < 30; n += 1) {
+      const angle = Math.random() * TAU;
+      const speed = 150 + Math.random() * 450;
+      drop(clientX, clientY, Math.cos(angle) * speed, Math.sin(angle) * speed - 120, 1, false, false, { spark: true });
+    }
+    for (let n = 0; n < 10; n += 1) {
+      drop(clientX + (Math.random() - 0.5) * this.tube * 3, clientY + (Math.random() - 0.5) * this.tube * 2, (Math.random() - 0.5) * 240, -80 - Math.random() * 180, 2.5 + Math.random() * 4, false, false, { shard: true });
+    }
+    // Der Druck in der Röhre spritzt einen Schwall Leuchtflüssigkeit heraus.
+    for (let n = 0; n < 34; n += 1) {
+      const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
+      const speed = 120 + Math.random() * 420;
+      drop(clientX, clientY, Math.cos(angle) * speed, Math.sin(angle) * speed, 1.8 + Math.random() * 3, false, false, { glow: this.glow });
+    }
+    // Die Füllung läuft aus dem Riss und aus der tiefsten Stelle des Zeichens.
+    ooze(clientX, clientY + this.tube * 0.4, this.glow, 4 + Math.random() * 3);
+    ooze(clientX - x + (hit.left + hit.right) / 2 + (Math.random() - 0.5) * this.tube * 2, clientY - y + hit.bottom + this.tube * 0.4, this.glow, 6 + Math.random() * 5);
+  }
+
+  // Helligkeit: fast immer an, ein leises Brummen, ab und zu ein Aussetzer wie bei alten Röhren.
+  brightness(now) {
+    if (now > this.nextStutter) {
+      this.stutter = now + 150 + Math.random() * 500;
+      this.nextStutter = now + 3000 + Math.random() * 9000;
+    }
+    if (now < this.stutter) return Math.random() < 0.5 ? 0.15 + Math.random() * 0.3 : 1;
+    return 0.92 + Math.random() * 0.08;
+  }
+
+  frame(now, delta) {
+    // jQuery .text() ersetzt alle Kinder, auch das Canvas: dann wieder einhängen.
+    if (this.canvas.parentNode !== this.element) { this.element.append(this.canvas); this.dirty = true; }
+    if (this.dirty) this.render();
+    const { ratio, tube, list } = this;
+    const context = this.canvas.getContext('2d');
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    this.level += (this.brightness(now) - this.level) * 0.6;
+    const time = now / 1000 + this.seed;
+    const [r, g, b] = this.glow;
+
+    // Füllstand: zerbrochen läuft das Zeichen leer, nach der Reparatur füllt es sich wieder.
+    let box = null;
+    for (const glyph of list) {
+      const broken = glyph.broken;
+      if (broken && now > broken.healAt) {
+        glyph.fill = Math.min(1, glyph.fill + delta * 0.8);
+        if (glyph.fill >= 1) glyph.broken = null;
+      } else if (broken) {
+        glyph.fill = Math.max(0, glyph.fill - delta * 0.4);
+        // Solange noch etwas drin ist, schiesst ein Strahl aus dem Riss, der mit dem Füllstand schwächer wird.
+        if (glyph.fill > 0.02) {
+          box ||= this.element.getBoundingClientRect();
+          const cx = box.left - this.pad + broken.x;
+          const cy = box.top - this.pad + broken.y;
+          const out = Math.atan2(broken.y - (glyph.top + glyph.bottom) / 2, broken.x - (glyph.left + glyph.right) / 2);
+          broken.debt = (broken.debt || 0) + delta * 70 * glyph.fill;
+          while (broken.debt > 1) {
+            broken.debt -= 1;
+            const angle = out + (Math.random() - 0.5) * 0.7;
+            const speed = (90 + Math.random() * 160) * (0.4 + glyph.fill);
+            drop(cx, cy, Math.cos(angle) * speed, Math.sin(angle) * speed - 40, 1.6 + Math.random() * 2.2, false, false, { glow: this.glow });
+          }
+        }
+      }
+    }
+
+    // 1. Hof
+    for (const glyph of list) {
+      const lit = glyph.fill * (glyph.broken && now > glyph.broken.healAt && Math.random() < 0.4 ? 0.2 : 1);
+      if (lit <= 0.01) continue;
+      context.globalAlpha = this.level * lit;
+      const { sprite, x, y, w, h } = glyph.halo;
+      context.drawImage(sprite, x, y, w, h);
+    }
+    context.globalAlpha = 1;
+    // 2. Glas hinten
+    context.drawImage(this.back, 0, 0, this.width, this.height);
+    // 3. Leuchtflüssigkeit, die in den Röhren strömt: Grundfarbe, helle Pulse, Bläschen.
+    context.lineJoin = 'round';
+    context.lineCap = 'round';
+    const core = `rgb(${255 - (255 - r) * 0.3} ${255 - (255 - g) * 0.3} ${255 - (255 - b) * 0.3}`;
+    list.forEach((glyph, index) => {
+      if (glyph.fill <= 0.01) return;
+      context.save();
+      if (glyph.fill < 1) {
+        // Nur der gefüllte untere Teil leuchtet, mit leicht schwappender Oberfläche.
+        const surface = glyph.bottom - (glyph.bottom - glyph.top + tube) * glyph.fill;
+        context.beginPath();
+        context.moveTo(glyph.left - tube, glyph.bottom + tube);
+        for (let step = 0; step <= 8; step += 1) {
+          const px = glyph.left - tube + (glyph.right - glyph.left + tube * 2) * step / 8;
+          context.lineTo(px, surface + Math.sin(time * 9 + step * 1.3) * tube * 0.25);
+        }
+        context.lineTo(glyph.right + tube, glyph.bottom + tube);
+        context.clip();
+      }
+      context.font = glyph.font;
+      context.setLineDash([]);
+      context.strokeStyle = `rgb(${r} ${g} ${b} / ${0.75 + 0.25 * this.level})`;
+      context.lineWidth = tube * 0.62;
+      context.strokeText(glyph.char, glyph.x, glyph.y);
+      context.globalAlpha = this.level;
+      context.strokeStyle = `${core} / .95)`;
+      context.lineWidth = tube * 0.3;
+      context.setLineDash([glyph.size * 0.5, glyph.size * 0.7]);
+      context.lineDashOffset = -(time * glyph.size * 0.9 + index * 37);
+      context.strokeText(glyph.char, glyph.x, glyph.y);
+      context.strokeStyle = 'rgb(255 255 255 / .9)';
+      context.lineWidth = tube * 0.18;
+      context.setLineDash([0.01, glyph.size * 0.31]);
+      context.lineDashOffset = -(time * glyph.size * 0.45 + index * 11);
+      context.strokeText(glyph.char, glyph.x, glyph.y);
+      context.restore();
+    });
+    context.setLineDash([]);
+    context.globalAlpha = 1;
+    // 4. Glas vorne
+    context.drawImage(this.front, 0, 0, this.width, this.height);
+    // 5. Risse im Glas, solange das Zeichen kaputt ist.
+    context.strokeStyle = 'rgb(255 255 255 / .7)';
+    context.lineWidth = 1;
+    for (const glyph of list) {
+      if (!glyph.broken || now > glyph.broken.healAt) continue;
+      for (const line of glyph.broken.cracks) {
+        context.beginPath();
+        line.forEach(([x, y], index) => context[index ? 'lineTo' : 'moveTo'](x, y));
+        context.stroke();
+      }
+      // Kurz nach dem Schlag glimmt am Einschlag noch Gas.
+      const age = (now - glyph.broken.at) / 1000;
+      if (age < 1.5) {
+        const spot = context.createRadialGradient(glyph.broken.x, glyph.broken.y, 0, glyph.broken.x, glyph.broken.y, tube * 4);
+        spot.addColorStop(0, `rgb(255 255 255 / ${(1 - age / 1.5) * Math.random()})`);
+        spot.addColorStop(1, `rgb(${r} ${g} ${b} / 0)`);
+        context.fillStyle = spot;
+        context.fillRect(glyph.broken.x - tube * 4, glyph.broken.y - tube * 4, tube * 8, tube * 8);
+      }
+    }
   }
 }
