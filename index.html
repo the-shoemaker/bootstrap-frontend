@@ -3,86 +3,199 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>API-Wireframe</title>
+    <title>Tagesplakat</title>
     <link
       href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
       rel="stylesheet"
       integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB"
       crossorigin="anonymous"
     />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..900&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <main class="container py-4">
-      <h1 class="h3 mb-4">API-Wireframe</h1>
+    <p class="edition" aria-hidden="true" id="edition"></p>
 
-      <div class="row g-3">
-        <section class="col-12 col-md-6">
-          <div class="card h-100">
-            <div class="card-body d-flex flex-column">
-              <h2 class="h5">Katzenbild</h2>
-              <div id="cat-result" class="image-placeholder bg-body-tertiary border mb-3" aria-label="Bild-Platzhalter"></div>
-              <button id="load-cat" class="btn btn-outline-secondary mt-auto" type="button">Bild laden</button>
-            </div>
+    <main class="poster container-fluid">
+      <header class="masthead row gy-3">
+        <div class="col-12 col-md-7">
+          <p id="loc-name" class="place">Zürich</p>
+          <p class="meta"><span id="loc-coords"></span> <span id="loc-date"></span></p>
+        </div>
+        <form id="loc-form" class="col-12 col-md-5 finder" role="search" autocomplete="off" novalidate>
+          <div class="field-row">
+            <input id="loc-input" type="search" placeholder="Anderer Ort" aria-label="Ort suchen" maxlength="80" />
+            <button class="solid" type="submit">Ort suchen</button>
+            <button id="loc-me" class="plain" type="button">Mein Standort</button>
           </div>
-        </section>
+          <ul id="loc-results" class="finder-results" hidden></ul>
+          <p id="loc-status" class="status" role="status"></p>
+        </form>
+      </header>
 
-        <section class="col-12 col-sm-6 col-md-3">
-          <div class="card h-100">
-            <div class="card-body d-flex flex-column">
-              <h2 class="h5 mb-3">Bitcoin</h2>
-              <dl id="bitcoin-result" aria-live="polite">
-                <dt>USD</dt>
-                <dd id="bitcoin-usd">—</dd>
-                <dt>CHF</dt>
-                <dd id="bitcoin-chf">—</dd>
-              </dl>
-              <button id="load-bitcoin" class="btn btn-outline-secondary mt-auto" type="button">Preis laden</button>
-            </div>
-          </div>
-        </section>
+      <section class="today row gy-4">
+        <div class="col-12 col-lg-7">
+          <p class="when">
+            <span id="when-label">Jetzt</span>
+            <button id="when-now" class="plain" type="button" hidden>Zurück zu jetzt</button>
+          </p>
+          <h1 id="weather-temperature" class="visually-hidden" aria-live="polite">Temperatur wird geladen</h1>
+          <canvas id="numeral" class="numeral" aria-hidden="true"></canvas>
+          <p id="weather-sentence" class="sentence">Wetter wird geladen …</p>
+          <p id="weather-day" class="sentence quiet"></p>
+          <p class="caption">
+            Die Ziffern bestehen aus Punkten, die das Wetter spüren: Wind schiebt sie, Regen wäscht sie aus.
+            Mit der Maus lassen sie sich wegdrücken.
+            <button id="load-weather" class="plain" type="button">Wetter abrufen</button>
+          </p>
+        </div>
 
-        <section class="col-12 col-sm-6 col-md-3">
-          <div class="card h-100">
-            <div class="card-body d-flex flex-column">
-              <h2 class="h5 mb-3">Wetter</h2>
-              <div id="weather-result" aria-live="polite" data-latitude="47.3769" data-longitude="8.5417">
-                <p>Zürich</p>
-                <p id="weather-temperature" class="h3 mb-3">— °C</p>
-              </div>
-              <button id="load-weather" class="btn btn-outline-secondary mt-auto" type="button">Wetter laden</button>
-            </div>
-          </div>
-        </section>
+        <div class="col-12 col-lg-5">
+          <canvas id="dial" class="dial" aria-hidden="true"></canvas>
+          <label class="visually-hidden" for="hour-range">Stunde des Tages</label>
+          <input id="hour-range" class="visually-hidden" type="range" min="0" max="23" step="1" />
+          <p class="caption">
+            Am Ring drehen, um durch den Tag zu gehen: das Plakat färbt sich mit dem Sonnenstand um.
+            Die Bögen zeigen die Temperatur jeder Stunde, der rote Ring die Regenwahrscheinlichkeit, der Pfeil den Wind.
+          </p>
+        </div>
+      </section>
 
-        <section class="col-12 col-md-6">
-          <div class="card h-100">
-            <div class="card-body d-flex flex-column">
-              <h2 class="h5 mb-3">Ladestationen in Zürich</h2>
-              <ol id="stations-result" aria-live="polite" class="list-group list-group-numbered list-group-flush mb-3" data-latitude="47.3769" data-longitude="8.5417">
-                <li class="list-group-item">—</li>
-                <li class="list-group-item">—</li>
-                <li class="list-group-item">—</li>
-                <li class="list-group-item">—</li>
-                <li class="list-group-item">—</li>
-              </ol>
-              <button id="load-stations" class="btn btn-outline-secondary mt-auto" type="button">Stationen laden</button>
-            </div>
-          </div>
-        </section>
+      <section class="row gy-3">
+        <div class="col-12 col-lg-3">
+          <h2 class="lede">Fünf Tage voraus.</h2>
+          <p class="caption">Temperatur als Linie, Niederschlag als Säulen, die Nächte grau hinterlegt.</p>
+        </div>
+        <div class="col-12 col-lg-9">
+          <div id="forecast-chart" class="forecast"></div>
+        </div>
+      </section>
 
-        <section class="col-12 col-md-6">
-          <div class="card h-100">
-            <div class="card-body d-flex flex-column">
-              <h2 class="h5 mb-3">Karte</h2>
-              <div id="map-result" class="map-placeholder bg-body-tertiary border d-flex align-items-center justify-content-center mb-3" data-latitude="47.3769" data-longitude="8.5417">Zürich</div>
-              <button id="load-map" class="btn btn-outline-secondary mt-auto" type="button">Karte laden</button>
-            </div>
+      <section class="row gy-3">
+        <div class="col-12 col-lg-5">
+          <h2 class="visually-hidden">Bitcoin</h2>
+          <p class="price"><span id="bitcoin-chf">—</span></p>
+          <p class="sentence">
+            Franken für einen Bitcoin. Das sind <span id="bitcoin-usd">—</span> Dollar<span id="bitcoin-change"></span>.
+          </p>
+          <p class="caption">
+            <span id="bitcoin-feed">Preis von CoinGecko.</span>
+            <button id="load-bitcoin" class="plain" type="button">Preis abrufen</button>
+          </p>
+        </div>
+        <div class="col-12 col-lg-7">
+          <canvas id="plotter" class="plotter" role="img" aria-label="Bitcoin-Kurs der letzten drei Stunden in Franken"></canvas>
+        </div>
+      </section>
+
+      <section class="row gy-4">
+        <div class="col-12 col-md-5">
+          <h2 class="visually-hidden">Katzenbild</h2>
+          <button id="load-cat" class="cat" type="button" aria-label="Neues Katzenbild laden">
+            <span class="cat-ink">
+              <img id="cat-image" alt="" />
+              <canvas id="cat-screen"></canvas>
+            </span>
+          </button>
+          <p class="caption">Eine zufällige Katze, live gerastert wie im Zeitungsdruck. Anklicken für die nächste.</p>
+        </div>
+
+        <div class="col-12 col-md-7">
+          <h2 class="lede">Die fünf nächsten Ladestationen<span id="stations-origin"> bei Winterthur</span>.</h2>
+          <div class="stations">
+            <svg id="radar" class="radar" viewBox="-112 -112 224 224" role="img" aria-label="Ladestationen im Umkreis von 5 km, Norden oben"></svg>
+            <ol id="stations-result" class="station-list" aria-live="polite"></ol>
           </div>
-        </section>
-      </div>
-      <footer class="small text-secondary mt-3">Daten: <a href="https://thecatapi.com/">The Cat API</a> · <a href="https://www.coinbase.com/">Coinbase</a> · <a href="https://open-meteo.com/">Open-Meteo</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · <a href="https://www.swisstopo.admin.ch/">swisstopo</a></footer>
+          <form id="plz-form" class="field-row" novalidate>
+            <label for="plz-input" class="visually-hidden">Postleitzahl</label>
+            <input id="plz-input" inputmode="numeric" maxlength="4" placeholder="PLZ, z. B. 8400" />
+            <button class="solid" type="submit">Nach PLZ suchen</button>
+            <button id="load-stations" class="plain" type="button">Stationen abrufen</button>
+          </form>
+          <p id="plz-status" class="status" role="status"></p>
+          <p class="caption">
+            Jeder Punkt ist eine Station im Umkreis von 5 km, Norden oben. Eine Station anklicken zeigt sie auf der Karte.
+          </p>
+        </div>
+      </section>
+
+      <section class="row gy-3">
+        <div class="col-12">
+          <h2 class="visually-hidden">Karte</h2>
+          <div id="map-result" class="map"></div>
+          <p class="caption">
+            <span id="map-source">Landeskarte von swisstopo.</span> Die Ortssuche ganz oben zentriert auch die Karte.
+            <button id="load-map" class="plain" type="button">Karte auf den Ort zentrieren</button>
+          </p>
+        </div>
+      </section>
+
+      <section class="row gy-4">
+        <div class="col-12 col-lg-5">
+          <h2 class="lede">Und bei dir? Schick eine Wettermeldung.</h2>
+          <p class="caption">
+            Die Meldung geht an einen Test-Endpunkt, der sie zurückschickt. Eingaben werden geprüft und bereinigt, bevor sie gesendet oder angezeigt werden.
+          </p>
+        </div>
+        <div class="col-12 col-lg-7">
+          <form id="report-form" class="report" novalidate>
+            <div class="field">
+              <label for="report-name">Name</label>
+              <input id="report-name" name="name" required minlength="2" maxlength="60" autocomplete="name" />
+              <p class="error" id="report-name-error"></p>
+            </div>
+            <div class="field">
+              <label for="report-email">E-Mail</label>
+              <input id="report-email" name="email" type="email" required maxlength="120" autocomplete="email" />
+              <p class="error" id="report-email-error"></p>
+            </div>
+            <div class="field narrow">
+              <label for="report-plz">PLZ</label>
+              <input id="report-plz" name="plz" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="postal-code" />
+              <p class="error" id="report-plz-error"></p>
+            </div>
+            <div class="field">
+              <label for="report-sky">Am Himmel</label>
+              <select id="report-sky" name="sky" required>
+                <option value="">Bitte wählen</option>
+                <option>Sonne</option>
+                <option>Wolken</option>
+                <option>Regen</option>
+                <option>Schnee</option>
+                <option>Nebel</option>
+                <option>Gewitter</option>
+              </select>
+              <p class="error" id="report-sky-error"></p>
+            </div>
+            <div class="field wide">
+              <label for="report-note">Bemerkung (freiwillig)</label>
+              <textarea id="report-note" name="note" rows="3" maxlength="400"></textarea>
+              <p class="error" id="report-note-error"></p>
+            </div>
+            <div class="field wide">
+              <button class="solid" type="submit">Meldung senden</button>
+              <p id="report-status" class="status" role="status"></p>
+            </div>
+          </form>
+          <dl id="report-receipt" class="receipt" hidden></dl>
+        </div>
+      </section>
+
+      <footer class="colophon">
+        Daten: <a href="https://open-meteo.com/">Open-Meteo</a>, <a href="https://www.coingecko.com/">CoinGecko</a>,
+        <a href="https://www.coinbase.com/">Coinbase</a>, <a href="https://thecatapi.com/">The Cat API</a>,
+        <a href="https://opendata.swiss/de/dataset/ladestationen-fuer-elektroautos">Bundesamt für Energie</a>,
+        <a href="https://www.swisstopo.admin.ch/">swisstopo</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>,
+        <a href="https://www.bigdatacloud.com/">BigDataCloud</a>. Diagramm mit Highcharts, Karte mit Leaflet. Gesetzt in Archivo.
+      </footer>
     </main>
-    <script src="app.js" defer></script>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/highcharts@11.4.8/highcharts.js"></script>
+    <script type="module" src="app.js"></script>
   </body>
 </html>

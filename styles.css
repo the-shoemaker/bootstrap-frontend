@@ -1,33 +1,567 @@
-/* Bootstrap-Variablen nach dem CDN-Stylesheet überschreiben. */
+/* Tagesplakat: ein Raster, eine Schrift, drei Farben. Linksbündig, grosse Ziffern, viel Weissraum.
+   app.js setzt --ground, --ink und --accent je nach Sonnenstand neu; alles andere leitet sich davon ab. */
 :root {
-  --bs-body-bg: #fff;
-  --bs-body-color: #212529;
-  --bs-border-radius: .375rem;
+  --ground: #eeede8;
+  --ink: #141414;
+  --accent: #e1251b;
+  --soft: color-mix(in srgb, var(--ink) 62%, var(--ground));
+  --hair: color-mix(in srgb, var(--ink) 22%, var(--ground));
+  --font: Archivo, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --t-caption: .8rem;
+  --t-body: 1rem;
+  --t-lede: clamp(1.45rem, 2.3vw, 2.1rem);
+  --t-place: clamp(2.6rem, 6vw, 5rem);
+  --t-price: clamp(3.2rem, 9.5vw, 8.5rem);
+  --gutter: clamp(16px, 4vw, 56px);
+  --bs-body-font-family: var(--font);
+  --bs-body-bg: var(--ground);
+  --bs-body-color: var(--ink);
+  --bs-link-color-rgb: 20, 20, 20;
 }
 
-.container {
-  max-width: 1080px;
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
 }
 
-.image-placeholder {
-  min-height: 160px;
+.poster {
+  max-width: 1500px;
+  padding: clamp(20px, 3vw, 40px) var(--gutter) 4rem;
 }
 
-.map-placeholder {
-  min-height: 200px;
-  flex-grow: 1;
+.poster > * + * {
+  margin-top: clamp(4.5rem, 10vw, 9rem);
 }
 
-.cat-image {
-  display: block;
-  width: 100%;
-  height: 220px;
-  object-fit: contain;
+.poster > .today {
+  margin-top: clamp(2rem, 4vw, 3.5rem);
 }
 
-.map-frame {
-  display: block;
-  width: 100%;
-  height: 280px;
+p {
+  margin: 0;
+}
+
+a,
+a:hover {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Ausgabe des Tages, hochkant am rechten Rand wie eine Plakatnummer. */
+.edition {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  z-index: 2;
+  writing-mode: vertical-rl;
+  translate: 0 -50%;
+  padding: 0 .35rem;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+
+/* ---------- Text ---------- */
+
+.place {
+  font-size: var(--t-place);
+  font-weight: 800;
+  letter-spacing: -.035em;
+  line-height: .95;
+}
+
+.meta,
+.when {
+  font-size: var(--t-caption);
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.meta {
+  margin-top: .6rem;
+  color: var(--soft);
+}
+
+.meta span + span::before {
+  content: "  ·  ";
+  white-space: pre;
+}
+
+.when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1.25rem;
+  color: var(--accent);
+}
+
+.sentence {
+  max-width: 30ch;
+  font-size: var(--t-lede);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -.015em;
+  text-wrap: balance;
+}
+
+.sentence.quiet {
+  margin-top: .5rem;
+  font-weight: 400;
+  color: var(--soft);
+}
+
+.lede {
+  max-width: 22ch;
+  margin: 0;
+  font-size: var(--t-lede);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -.02em;
+  text-wrap: balance;
+}
+
+.caption {
+  max-width: 62ch;
+  margin-top: .9rem;
+  font-size: var(--t-caption);
+  line-height: 1.45;
+  color: var(--soft);
+}
+
+.status {
+  min-height: 1.2em;
+  margin-top: .5rem;
+  font-size: var(--t-caption);
+  font-weight: 700;
+}
+
+.status.bad,
+.error {
+  color: var(--accent);
+}
+
+/* ---------- Bedienelemente: eckig, ohne Schmuck ---------- */
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  border-radius: 0;
+}
+
+.solid {
+  padding: .55rem 1rem;
+  border: 2px solid var(--ink);
+  background: var(--ink);
+  color: var(--ground);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.solid:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.plain {
+  padding: 0;
   border: 0;
+  background: none;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: .2em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.plain:hover {
+  color: var(--accent);
+}
+
+button[aria-busy="true"] {
+  opacity: .5;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  min-width: 0;
+  padding: .5rem 0;
+  border: 0;
+  border-bottom: 2px solid var(--ink);
+  background: transparent;
+}
+
+input::placeholder {
+  color: var(--soft);
+}
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem 1rem;
+}
+
+.field-row input {
+  flex: 1 1 9rem;
+}
+
+.finder {
+  position: relative;
+  align-self: start;
+}
+
+.finder-results {
+  position: absolute;
+  inset-inline: calc(var(--bs-gutter-x) / 2);
+  z-index: 1001;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--ink);
+}
+
+.finder-results button {
+  width: 100%;
+  padding: .6rem .9rem;
+  border: 0;
+  background: none;
+  color: var(--ground);
+  text-align: left;
+}
+
+.finder-results button:hover,
+.finder-results button:focus-visible {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* ---------- Heute ---------- */
+
+.numeral {
+  display: block;
+  width: 100%;
+  height: clamp(150px, 27vw, 400px);
+  margin: .25rem 0 1.25rem;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+.dial {
+  display: block;
+  width: min(100%, 560px);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.dial:active {
+  cursor: grabbing;
+}
+
+.forecast {
+  height: 320px;
+}
+
+/* ---------- Bitcoin ---------- */
+
+.price {
+  font-size: var(--t-price);
+  font-weight: 800;
+  line-height: .9;
+  letter-spacing: -.05em;
+  margin-bottom: 1rem;
+}
+
+.plotter {
+  display: block;
+  width: 100%;
+  height: clamp(220px, 26vw, 340px);
+  cursor: crosshair;
+}
+
+/* ---------- Katze im Halbton ---------- */
+
+/* Graustufenbild + halbtransparentes Punktraster, dann extremer Kontrast: übrig bleiben Punkte,
+   deren Grösse der Helligkeit folgt. Die zwei Farbschichten färben Schwarz und Weiss um. */
+.cat {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: none;
+  cursor: pointer;
+}
+
+.cat-ink {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  filter: grayscale(1) contrast(40);
+}
+
+.cat-ink img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(1.2px);
+}
+
+.cat-ink canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: .5;
+}
+
+.cat::before,
+.cat::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.cat::before {
+  background: var(--cat-dark, var(--accent));
+  mix-blend-mode: lighten;
+}
+
+.cat::after {
+  background: var(--cat-light, var(--ground));
+  mix-blend-mode: multiply;
+}
+
+/* ---------- Ladestationen ---------- */
+
+.stations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 1.5rem 2rem;
+  margin: 1.5rem 0;
+}
+
+.radar {
+  flex: none;
+  width: min(100%, 280px);
+  overflow: visible;
+}
+
+.radar .scale {
+  stroke: var(--ground);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+
+.radar .ring {
+  fill: none;
+  stroke: var(--hair);
+}
+
+.radar text {
+  fill: var(--soft);
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.radar .far {
+  fill: var(--ink);
+}
+
+.radar .near {
+  fill: var(--accent);
+  cursor: pointer;
+}
+
+.radar .near text {
+  fill: #fff;
+  font-size: 9px;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+.radar .near.hot circle,
+.radar .near:hover circle {
+  fill: var(--ink);
+}
+
+.station-list {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: station;
+}
+
+.station-list button {
+  display: grid;
+  grid-template-columns: 2rem 1fr auto;
+  gap: 0 .5rem;
+  width: 100%;
+  padding: .6rem 0;
+  border: 0;
+  border-top: 2px solid var(--ink);
+  background: none;
+  text-align: left;
+  counter-increment: station;
+}
+
+.station-list button::before {
+  content: counter(station);
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.station-list button:hover,
+.station-list button.hot {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.station-list .name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.station-list .detail {
+  grid-column: 2 / -1;
+  font-size: var(--t-caption);
+  opacity: .75;
+}
+
+.station-list .away {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ---------- Karte ---------- */
+
+.map {
+  height: clamp(320px, 48vw, 560px);
+  background: var(--hair);
+  font-family: var(--font);
+}
+
+.dark .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(.9);
+}
+
+.leaflet-bar,
+.leaflet-bar a {
+  border-radius: 0 !important;
+}
+
+.pin {
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #e1251b;
+  color: #fff;
+  font: 800 12px/1 var(--font);
+}
+
+.pin.here {
+  background: #141414;
+}
+
+/* ---------- Formular ---------- */
+
+.report {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1.5rem 1.5rem;
+}
+
+.field {
+  grid-column: span 2;
+  min-width: 0;
+}
+
+.field.wide {
+  grid-column: 1 / -1;
+}
+
+.field label {
+  display: block;
+  font-size: var(--t-caption);
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.field [aria-invalid="true"] {
+  border-color: var(--accent);
+}
+
+.error {
+  min-height: 1.2em;
+  margin-top: .3rem;
+  font-size: var(--t-caption);
+  font-weight: 700;
+}
+
+.receipt {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: .35rem 1.5rem;
+  margin: 2rem 0 0;
+  padding: 1.25rem;
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.receipt dt {
+  font-size: var(--t-caption);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  opacity: .7;
+}
+
+.receipt dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.colophon {
+  max-width: 70ch;
+  font-size: var(--t-caption);
+  line-height: 1.5;
+  color: var(--soft);
+}
+
+@media (max-width: 575.98px) {
+  .edition {
+    display: none;
+  }
+
+  .field {
+    grid-column: 1 / -1;
+  }
 }
