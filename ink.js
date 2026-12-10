@@ -33,8 +33,10 @@ const local = (canvas, event) => {
 // Der Text wird unsichtbar gesetzt und abgetastet; jeder getroffene Rasterpunkt wird ein Teilchen,
 // das an einer Feder zu seinem Platz hängt. Wetter und Maus zerren daran.
 export class DotType {
-  constructor(canvas) {
+  // color: Name einer Farbe in `palette` ('ink' oder 'accent').
+  constructor(canvas, { color = 'ink' } = {}) {
     this.canvas = canvas;
+    this.color = color;
     this.dots = [];
     this.text = '';
     this.weather = { wind: 0, dir: 0, fall: 0, snow: false, storm: false, fog: false };
@@ -107,15 +109,25 @@ export class DotType {
     }
   }
 
-  scatter(point, force) {
+  scatter(point, force, radius = 220) {
     for (const dot of this.dots) {
       const dx = dot.x - point.x;
       const dy = dot.y - point.y;
       const distance = Math.hypot(dx, dy) + 1;
-      if (distance > 220) continue;
-      const push = force * (1 - distance / 220);
+      if (distance > radius) continue;
+      const push = force * (1 - distance / radius);
       dot.vx += dx / distance * push;
       dot.vy += dy / distance * push;
+    }
+  }
+
+  // Eine Welle läuft quer durch die Schrift: nach oben bei steigendem Kurs, nach unten bei fallendem.
+  ripple(up) {
+    if (still) return;
+    const lift = up ? -1 : 1;
+    for (const dot of this.dots) {
+      const delay = dot.tx / Math.max(1, this.width);
+      dot.vy += lift * 260 * (1 - delay * 0.6) * (0.7 + dot.seed * 0.6);
     }
   }
 
@@ -191,7 +203,7 @@ export class DotType {
   draw() {
     const { context, width, height } = fit(this.canvas);
     context.clearRect(0, 0, width, height);
-    context.fillStyle = rgb(palette.ink);
+    context.fillStyle = rgb(palette[this.color]);
     context.beginPath();
     for (const dot of this.dots) {
       if (dot.r < 0.1) continue;

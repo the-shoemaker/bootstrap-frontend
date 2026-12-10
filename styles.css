@@ -432,20 +432,18 @@ input::placeholder {
 
 /* ---------- Bitcoin ---------- */
 
-.price span span {
-  display: inline-block;
+
+.price-dots {
+  height: clamp(150px, 21vw, 330px);
 }
 
-.price .roll {
-  animation: roll .45s cubic-bezier(.2, .8, .2, 1);
+.facts.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0;
 }
 
-.price {
-  font-size: var(--t-price);
-  font-weight: 800;
-  line-height: .9;
-  letter-spacing: -.05em;
-  margin-bottom: 1rem;
+.feed {
+  color: var(--ink);
 }
 
 .plotter {
@@ -639,12 +637,63 @@ input::placeholder {
 
 .map {
   height: clamp(320px, 48vw, 560px);
-  background: var(--hair);
   font-family: var(--font);
 }
 
-.dark .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) brightness(.9);
+/* Die Karte ist aufs Plakat gedruckt: Weiss wird zur Papierfarbe, Schwarz zur Druckfarbe. */
+.map.leaflet-container {
+  background: transparent;
+}
+
+/* Die Kacheln werden grau, darüber legt sich eine Schicht in der Papierfarbe.
+   Hell: multiplizieren (Weiss wird Papier). Dunkel: Kacheln invertieren und aufhellen (Schwarz wird Grund). */
+.map .leaflet-tile-pane {
+  filter: grayscale(1) contrast(1.15);
+}
+
+.map::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 450; /* über Leaflets Karten-Ebene (400), unter den Bedienelementen (800) */
+  pointer-events: none;
+  background: var(--ground);
+  mix-blend-mode: multiply;
+}
+
+.dark .map .leaflet-tile-pane {
+  filter: grayscale(1) invert(1) contrast(1.1);
+}
+
+.dark .map::after {
+  mix-blend-mode: screen;
+}
+
+.map .leaflet-control-zoom {
+  border: 0;
+}
+
+.map .leaflet-control-zoom a {
+  background: var(--ink);
+  color: var(--ground);
+  border: 0;
+}
+
+.map .leaflet-control-attribution {
+  background: transparent;
+  color: var(--soft);
+}
+
+.map .leaflet-control-attribution a {
+  color: inherit;
+}
+
+.map .leaflet-popup-content-wrapper,
+.map .leaflet-popup-tip {
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--ground);
+  box-shadow: none;
 }
 
 .leaflet-bar,

@@ -468,7 +468,7 @@ $('#hour-range').on('input', event => { selected = Number(event.target.value) + 
 
 /* ---------- Bitcoin ---------- */
 
-// Preis in USD und CHF von CoinGecko (Aufgabe). Der Kursschreiber daneben läuft mit Coinbase:
+// Preis in USD und CHF von CoinGecko (Aufgabe), bei Ausfall von Coinbase. Der Kursschreiber daneben läuft mit Coinbase:
 // Minutenkerzen der letzten drei Stunden plus Live-Ticks, umgerechnet mit dem CoinGecko-Kurs.
 const btc = { usd: null, rate: null, change: null, candles: [], live: false };
 const plotter = new Plotter(document.getElementById('plotter'), {
@@ -476,34 +476,47 @@ const plotter = new Plotter(document.getElementById('plotter'), {
   value: value => format(value),
 });
 
-// Ziffern, die sich ändern, rollen von unten herein.
-function roll($target, text) {
-  const before = $target.data('text') || '';
-  if (before === text) return;
-  $target.data('text', text).attr('aria-label', text).empty().append([...text].map((sign, index) => {
-    const $sign = $('<span aria-hidden="true"></span>').text(sign);
-    if (before && before[index] !== sign) $sign.addClass('roll');
-    return $sign[0];
-  }));
-}
+// Der Preis in Franken ist eine zweite Punktschrift, rot. Jeder Kurssprung schickt eine Welle hindurch.
+const priceType = new DotType(document.getElementById('price'), { color: 'accent' });
+let lastShown = null;
 
 function showBitcoin() {
   if (!btc.usd || !btc.rate) return;
-  roll($('#bitcoin-chf'), format(btc.usd * btc.rate));
+  const chf = btc.usd * btc.rate;
+  const text = format(chf);
+  priceType.setText(text);
+  $('#bitcoin-chf').text(`${text} Franken`);
+  if (lastShown !== null && text !== lastShown) priceType.ripple(chf > btc.lastChf);
+  lastShown = text;
+  btc.lastChf = chf;
   showTicker();
-  swap('#bitcoin-usd', format(btc.usd, 2));
-  if (Number.isFinite(btc.change)) {
-    $('#bitcoin-change').text(`, ${btc.change >= 0 ? '+' : '−'}${format(Math.abs(btc.change), 2)} % in 24 Stunden`);
+  const facts = [['USD', format(btc.usd, 2)]];
+  if (Number.isFinite(btc.change)) facts.push(['24 h', `${btc.change >= 0 ? '+' : '−'}${format(Math.abs(btc.change), 2)} %`]);
+  const $facts = $('#bitcoin-facts');
+  if ($facts.children().length !== facts.length) {
+    $facts.empty().append(facts.map(([label]) => $('<div></div>').append($('<dt></dt>').text(label), $('<dd></dd>'))[0]));
   }
+  facts.forEach(([, value], row) => swap($facts.find('dd').eq(row), value));
   plotter.draw(btc.candles.map(candle => ({ time: candle.time, value: candle.usd * btc.rate })));
 }
 
+// CoinGecko begrenzt anonyme Abfragen stark. Scheitert es, liefert Coinbase dieselben zwei Preise.
+async function spotPrices() {
+  try {
+    const data = await getJSON('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,chf&include_24hr_change=true', { timeout: 8000 });
+    return { usd: data.bitcoin?.usd, chf: data.bitcoin?.chf, change: data.bitcoin?.usd_24h_change };
+  } catch (error) {
+    console.warn('coingecko', error);
+    const [usd, chf] = await Promise.all(['USD', 'CHF'].map(currency => getJSON(`https://api.coinbase.com/v2/prices/BTC-${currency}/spot`)));
+    return { usd: Number(usd.data?.amount), chf: Number(chf.data?.amount) };
+  }
+}
+
 const loadBitcoin = connect('#load-bitcoin', async () => {
-  const data = await getJSON('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd,chf&include_24hr_change=true');
-  const { usd, chf } = data.bitcoin || {};
+  const { usd, chf, change } = await spotPrices();
   if (!(usd > 0) || !(chf > 0)) throw new Error('Invalid price');
   btc.rate = chf / usd;
-  btc.change = data.bitcoin.usd_24h_change;
+  if (Number.isFinite(change)) btc.change = change;
   if (!btc.live) btc.usd = usd;
   showBitcoin();
 });
@@ -537,8 +550,12 @@ function openFeed() {
     const price = Number(message.price);
     if (message.type !== 'ticker' || !(price > 0)) return;
     retry = 1000;
+    if (!btc.live) swap('#bitcoin-feed', '● live');
     btc.live = true;
     btc.usd = price;
+    // Ohne CoinGecko kommt die 24-Stunden-Änderung aus dem Feed.
+    const open = Number(message.open_24h);
+    if (!Number.isFinite(btc.change) && open > 0) btc.change = (price / open - 1) * 100;
     // Ticks derselben Minute überschreiben den letzten Punkt, eine neue Minute hängt einen an.
     const minute = Math.floor(Date.now() / 60000) * 60;
     const last = btc.candles.at(-1);
@@ -551,6 +568,7 @@ function openFeed() {
   });
   socket.addEventListener('close', () => {
     btc.live = false;
+    swap('#bitcoin-feed', '');
     setTimeout(openFeed, retry);
     retry = Math.min(retry * 2, 60000);
   });
@@ -906,6 +924,8 @@ let numeralVisible = true;
 let rainDebt = 0;
 let nextFlash = 0;
 new IntersectionObserver(entries => { numeralVisible = entries[0].isIntersecting; }).observe(numeral.canvas);
+let priceVisible = false;
+new IntersectionObserver(entries => { priceVisible = entries[0].isIntersecting; }).observe(priceType.canvas);
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -936,6 +956,7 @@ function frame(now) {
     }
   }
   if (numeralVisible) numeral.frame(delta);
+  if (priceVisible) priceType.frame(delta);
 
   // Das Wetter greift auf die ganze Seite über: Regen und Schnee fallen durchs Fenster,
   // landen auf Text und Feldern; bei Gewitter blitzt das Plakat ins Negativ.
@@ -978,7 +999,7 @@ async function begin() {
   loadMap().then(loadStations);
 }
 
-document.fonts.load('900 100px Archivo').catch(() => {}).finally(() => numeral.layout());
+document.fonts.load('900 100px Archivo').catch(() => {}).finally(() => { numeral.layout(); priceType.layout(); });
 begin();
 loadBitcoin();
 loadCandles();

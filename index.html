@@ -73,15 +73,17 @@
       </section>
 
       <section class="row gy-3">
-        <div class="col-12 col-lg-5">
+        <div class="col-12">
           <h2 class="visually-hidden">Bitcoin</h2>
-          <p class="price"><span id="bitcoin-chf">—</span></p>
-          <p class="sentence">
-            Franken für einen Bitcoin. Das sind <span id="bitcoin-usd">—</span> Dollar<span id="bitcoin-change"></span>.
-          </p>
+          <p class="when"><span>Bitcoin in Franken</span><span id="bitcoin-feed" class="feed"></span></p>
+          <p id="bitcoin-chf" class="visually-hidden" aria-live="off">wird geladen</p>
+          <canvas id="price" class="numeral price-dots" aria-hidden="true"></canvas>
+        </div>
+        <div class="col-12 col-lg-4">
+          <dl id="bitcoin-facts" class="facts two"></dl>
           <p class="actions"><button id="load-bitcoin" class="plain" type="button">Preis abrufen</button></p>
         </div>
-        <div class="col-12 col-lg-7">
+        <div class="col-12 col-lg-8">
           <canvas id="plotter" class="plotter" role="img" aria-label="Bitcoin-Kurs der letzten drei Stunden in Franken"></canvas>
         </div>
       </section>
