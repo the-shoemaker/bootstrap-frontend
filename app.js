@@ -1,7 +1,7 @@
 // Tagesplakat: holt die Daten mit jQuery und setzt sie ins Plakat. Gezeichnet wird in ink.js.
 /* global $, L, Highcharts */
 
-import { palette, rgb, DotType, Dial, Plotter, Screen } from './ink.js';
+import { palette, rgb, still, spark, drop, shake, DotType, Dial, Plotter, Screen, Atlas } from './ink.js';
 
 // Fixe Orte aus der Aufgabenstellung: Wetter für Zürich, Ladestationen ab Winterthur.
 const LAT = 47.3769;
@@ -19,6 +19,14 @@ const format = (value, digits = 0) => new Intl.NumberFormat('de-CH', {
 const degrees = value => `${format(value, 1).replace('-', '−')}°`;
 const getJSON = (url, options = {}) => Promise.resolve($.ajax({ url, dataType: 'json', timeout: 35000, ...options }));
 const clockOf = iso => iso.slice(11, 16);
+
+// Text tauschen, und wenn er sich wirklich ändert, kurz von unten hereingleiten lassen.
+function swap(target, text) {
+  const $target = $(target);
+  if ($target.text() === text) return;
+  $target.text(text);
+  if (!still && $target[0]) $target[0].animate([{ opacity: 0, translate: '0 .45em' }, { opacity: 1, translate: '0 0' }], { duration: 380, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+}
 
 // Jeder Button führt seine Funktion aus und zeigt daneben, wenn sie scheitert.
 // Gibt die Funktion zurück, damit sie beim Laden der Seite auch von selbst laufen kann.
@@ -93,13 +101,16 @@ const WMO = {
   80: 'Leichte Schauer', 81: 'Schauer', 82: 'Heftige Schauer', 85: 'Schneeschauer', 86: 'Starke Schneeschauer',
   95: 'Gewitter', 96: 'Gewitter mit Hagel', 99: 'Gewitter mit Hagel',
 };
-const COMPASS = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'];
-const compass = angle => COMPASS[Math.round(angle / 45) % 8];
+const compass = angle => ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][Math.round(angle / 45) % 8];
 
 let place = { lat: LAT, lon: LON, name: 'Zürich' };
+let remembered = false;
 try {
   const saved = JSON.parse(localStorage.getItem('place'));
-  if (Number.isFinite(saved?.lat) && Number.isFinite(saved?.lon) && typeof saved.name === 'string') place = saved;
+  if (Number.isFinite(saved?.lat) && Number.isFinite(saved?.lon) && typeof saved.name === 'string') {
+    place = { lat: saved.lat, lon: saved.lon, name: saved.name };
+    remembered = true;
+  }
 } catch { /* Speicher gesperrt oder leer: Zürich bleibt. */ }
 
 let weather = null; // { hours, now, sunrise, sunset, timeZone, day }
@@ -107,11 +118,28 @@ let selected = null; // gewählte Stunde auf dem Ring, null = jetzt
 let shown = null; // Stunde, die gerade gezeichnet ist (gleitet zur gewählten)
 let chart = null;
 
+const atlas = new Atlas(document.getElementById('atlas'));
 const numeral = new DotType(document.getElementById('numeral'));
-const dial = new Dial(document.getElementById('dial'), hour => {
-  selected = hour;
-  shown = hour;
-  $('#hour-range').val(Math.floor(hour));
+let spin = 0; // Schwung des Rings in Stunden pro Sekunde
+let dialDirty = false;
+const $tip = $('#dial-tip');
+const dial = new Dial(document.getElementById('dial'), {
+  onTurn(hour) {
+    spin = 0;
+    selected = hour;
+    shown = hour;
+    $('#hour-range').val(Math.floor(hour));
+    $tip.prop('hidden', true);
+  },
+  onFling(speed) { spin = speed; },
+  onHover(hour, point) {
+    dialDirty = true;
+    if (hour === null || !weather) { $tip.prop('hidden', true); return; }
+    const at = weather.hours[hour];
+    $tip.text(`${String(hour).padStart(2, '0')}:00 · ${degrees(at.temp)} · ${format(at.pop)} % Regen`)
+      .prop('hidden', false)
+      .css('transform', `translate(${point.x > dial.center ? point.x - $tip.outerWidth() - 14 : point.x + 14}px, ${point.y - 34}px)`);
+  },
 });
 
 function currentHour() {
@@ -151,10 +179,24 @@ function render() {
     numeral.setText(degrees(view.temp));
     numeral.weather = mood(view);
     $('#weather-temperature').text(`${degrees(view.temp)} Celsius in ${place.name}`);
-    $('#when-label').text(live ? 'Jetzt' : `Heute um ${String(index).padStart(2, '0')}:00`);
+    swap('#when-label', live ? 'Jetzt' : `Heute um ${String(index).padStart(2, '0')}:00`);
     $('#when-now').prop('hidden', live);
-    const wind = view.wind < 2 ? 'windstill' : `Wind aus ${compass(view.windDir)} mit ${format(view.wind)} km/h`;
-    $('#weather-sentence').text(`${WMO[view.code] || 'Wetter unbekannt'}. Gefühlt ${degrees(view.feels)}, ${wind}, ${format(view.humidity)} % Feuchte.`);
+    swap('#weather-sentence', WMO[view.code] || 'Wetter unbekannt');
+    const facts = [
+      ['Gefühlt', degrees(view.feels)],
+      ['Wind', view.wind < 2 ? 'still' : `${compass(view.windDir)} ${format(view.wind)} km/h`],
+      ['Feuchte', `${format(view.humidity)} %`],
+      ...weather.day,
+    ];
+    // Die Zeilen bleiben stehen; nur Werte, die sich ändern, gleiten neu herein.
+    const $facts = $('#weather-facts');
+    if ($facts.children().length !== facts.length) {
+      $facts.empty().append(facts.map(([label]) => $('<div></div>').append($('<dt></dt>').text(label), $('<dd></dd>'))[0]));
+    }
+    facts.forEach(([, value], row) => swap($facts.find('dd').eq(row), value));
+    // Starker Wind legt die Schrift schräg.
+    const lean = Math.max(0, Math.min(1, (view.wind - 12) / 40)) * 8 * Math.sign(Math.sin((view.windDir + 180) * Math.PI / 180));
+    document.documentElement.style.setProperty('--lean', lean.toFixed(2));
   }
   dial.draw({
     hours: weather.hours,
@@ -201,12 +243,15 @@ const loadWeather = connect('#load-weather', async () => {
     },
     sunrise: hourNumber(data.daily.sunrise[0]),
     sunset: hourNumber(data.daily.sunset[0]),
+    // Tageswerte aus der Aufgabe: Tmax, Tmin, Niederschlagssumme.
+    day: [
+      ['Max / Min', `${degrees(data.daily.temperature_2m_max[0])} / ${degrees(data.daily.temperature_2m_min[0])}`],
+      ['Niederschlag', `${format(data.daily.precipitation_sum[0], 1)} mm`],
+      ['Sonne', `${clockOf(data.daily.sunrise[0])} – ${clockOf(data.daily.sunset[0])}`],
+    ],
   };
   viewKey = '';
 
-  // Tageswerte aus der Aufgabe: Tmax, Tmin, Niederschlagssumme.
-  $('#weather-day').text(`Heute höchstens ${degrees(data.daily.temperature_2m_max[0])}, mindestens ${degrees(data.daily.temperature_2m_min[0])}, `
-    + `${format(data.daily.precipitation_sum[0], 1)} mm Niederschlag. Sonne von ${clockOf(data.daily.sunrise[0])} bis ${clockOf(data.daily.sunset[0])}.`);
 
   const today = new Date(`${data.current.time.slice(0, 10)}T12:00:00Z`);
   const year = today.getUTCFullYear();
@@ -216,6 +261,7 @@ const loadWeather = connect('#load-weather', async () => {
   $('#loc-date').text(today.toLocaleDateString('de-CH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }));
 
   drawForecast(data);
+  showTicker();
 });
 
 // Fünf Tage als Highcharts-Diagramm. Die Zeiten sind Ortszeit und werden als UTC eingetragen,
@@ -276,8 +322,48 @@ function inkChart() {
 
 const inSwitzerland = ({ lat, lon }) => lat > 45.8 && lat < 47.85 && lon > 5.9 && lon < 10.55;
 
+// Während die Karte heranzoomt, biegt sich der sichtbare Inhalt zur Seite weg und kommt zurück.
+function partWays(duration) {
+  if (still || !duration) return;
+  const center = { x: innerWidth * (innerWidth > 900 ? 0.56 : 0.5), y: Math.min(innerHeight * 0.5, 460) };
+  document.querySelectorAll('.masthead > *, .poster > section > [class*="col-"]').forEach(node => {
+    const box = node.getBoundingClientRect();
+    if (box.bottom < 0 || box.top > innerHeight) return;
+    const dx = box.left + box.width / 2 - center.x;
+    const dy = box.top + box.height / 2 - center.y;
+    const reach = Math.hypot(dx, dy) || 1;
+    const side = dx < 0 ? -1 : 1;
+    const away = `translate(${dx / reach * 16}vw, ${dy / reach * 12}vh) perspective(900px) rotateY(${side * -38}deg) rotateX(${dy / reach * 14}deg) skewY(${side * 5}deg) scale(.8)`;
+    node.animate([
+      { transform: 'none', opacity: 1 },
+      { transform: away, opacity: 0.12, offset: 0.2 },
+      { transform: away, opacity: 0.12, offset: 0.62 },
+      { transform: 'none', opacity: 1 },
+    ], { duration: duration + 400, easing: 'cubic-bezier(.65, 0, .25, 1)' });
+  });
+}
+
 function showPlace() {
-  $('#loc-name').text(place.name);
+  // Jeder Buchstabe ist ein eigenes Element, damit er unter der Maus dünner werden kann.
+  const $letters = $('#loc-name').attr('aria-label', place.name).empty()
+    .append([...place.name].map(letter => $('<span aria-hidden="true"></span>').text(letter)[0])).children();
+  // Der Name würfelt sich zusammen: jeder Buchstabe flackert kurz, von links nach rechts.
+  if (!still) {
+    const final = [...place.name];
+    const began = performance.now();
+    const shuffle = () => {
+      const age = performance.now() - began;
+      let open = false;
+      $letters.each((index, letter) => {
+        const settled = age > 250 + index * 70;
+        letter.textContent = settled || final[index] === ' ' ? final[index] : 'ABCDEFGHIKLMNOPRSTUVWZ'[Math.floor(Math.random() * 22)];
+        open ||= !settled;
+      });
+      if (open) setTimeout(shuffle, 45);
+    };
+    shuffle();
+  }
+  partWays(atlas.focus(place.lat, place.lon, place.guessed ? `Du bist in ${place.name}` : place.name));
   $('#loc-coords').text(`${format(Math.abs(place.lat), 4)}° ${place.lat >= 0 ? 'N' : 'S'}, ${format(Math.abs(place.lon), 4)}° ${place.lon >= 0 ? 'O' : 'W'}`);
 }
 
@@ -285,9 +371,28 @@ function setPlace(next) {
   place = next;
   selected = null;
   try { localStorage.setItem('place', JSON.stringify(place)); } catch { /* egal */ }
+  scrollTo({ top: 0, behavior: 'smooth' });
   showPlace();
   loadWeather();
   loadMap();
+}
+
+$('#loc-name').on('pointermove', event => {
+  $(event.currentTarget).children().each((_, letter) => {
+    const box = letter.getBoundingClientRect();
+    const near = Math.max(0, 1 - Math.abs(event.clientX - (box.left + box.width / 2)) / 140);
+    letter.style.fontWeight = Math.round(800 - near * near * 600);
+  });
+}).on('pointerleave', event => $(event.currentTarget).children().css('font-weight', ''));
+
+// Laufband mit den wichtigsten Werten in grosser Umrissschrift.
+function showTicker() {
+  const items = [place.name];
+  if (weather) items.push(degrees(weather.now.temp), WMO[weather.now.code] || '', `Wind ${format(weather.now.wind)} km/h`);
+  if (btc.usd && btc.rate) items.push(`Bitcoin ${format(btc.usd * btc.rate)} CHF`);
+  const text = items.filter(Boolean).join(' ● ') + ' ● ';
+  if ($('#ticker').data('text') === text) return;
+  $('#ticker').data('text', text).children().text(text.repeat(2));
 }
 
 const $locStatus = $('#loc-status');
@@ -350,7 +455,7 @@ $('#loc-me').on('click', async () => {
       found = { lat: ip.latitude, lon: ip.longitude, name: ip.city || 'Mein Standort' };
       note = 'Ungefährer Standort über die IP-Adresse.';
     }
-    $locStatus.text(note);
+    $locStatus.text(`Standort gefunden: ${found.name}. ${note}`);
     setPlace(found);
   } catch (error) {
     $locStatus.text('Standort nicht verfügbar. Bitte Ort suchen.').addClass('bad');
@@ -358,7 +463,7 @@ $('#loc-me').on('click', async () => {
   }
 });
 
-$('#when-now').on('click', () => { selected = null; });
+$('#when-now').on('click', () => { selected = null; spin = 0; });
 $('#hour-range').on('input', event => { selected = Number(event.target.value) + 0.5; });
 
 /* ---------- Bitcoin ---------- */
@@ -371,10 +476,22 @@ const plotter = new Plotter(document.getElementById('plotter'), {
   value: value => format(value),
 });
 
+// Ziffern, die sich ändern, rollen von unten herein.
+function roll($target, text) {
+  const before = $target.data('text') || '';
+  if (before === text) return;
+  $target.data('text', text).attr('aria-label', text).empty().append([...text].map((sign, index) => {
+    const $sign = $('<span aria-hidden="true"></span>').text(sign);
+    if (before && before[index] !== sign) $sign.addClass('roll');
+    return $sign[0];
+  }));
+}
+
 function showBitcoin() {
   if (!btc.usd || !btc.rate) return;
-  $('#bitcoin-chf').text(format(btc.usd * btc.rate));
-  $('#bitcoin-usd').text(format(btc.usd, 2));
+  roll($('#bitcoin-chf'), format(btc.usd * btc.rate));
+  showTicker();
+  swap('#bitcoin-usd', format(btc.usd, 2));
   if (Number.isFinite(btc.change)) {
     $('#bitcoin-change').text(`, ${btc.change >= 0 ? '+' : '−'}${format(Math.abs(btc.change), 2)} % in 24 Stunden`);
   }
@@ -427,7 +544,6 @@ function openFeed() {
     const last = btc.candles.at(-1);
     if (last && last.time === minute) last.usd = price;
     else if (btc.candles.length) { btc.candles.push({ time: minute, usd: price }); btc.candles.splice(0, btc.candles.length - 180); }
-    $('#bitcoin-feed').text('Preis von CoinGecko, Kurve live von Coinbase.');
     if (performance.now() - lastTick > 300) {
       lastTick = performance.now();
       showBitcoin();
@@ -458,6 +574,8 @@ const loadCat = connect('#load-cat', async () => {
   });
   $('#cat-image').attr('src', url.href);
   screen.draw();
+  // Die neue Katze schiebt sich wie ein frischer Druck von oben ins Bild.
+  if (!still) document.getElementById('load-cat').animate([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0)' }], { duration: 700, easing: 'cubic-bezier(.2, .8, .2, 1)' });
 });
 
 /* ---------- Karte ---------- */
@@ -477,7 +595,6 @@ function useTiles(center) {
     ? L.tileLayer('https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-grau/default/current/3857/{z}/{x}/{y}.jpeg', { maxZoom: 18, attribution: '© swisstopo' })
     : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
   tiles = { swiss, layer: layer.addTo(map) };
-  $('#map-source').text(swiss ? 'Landeskarte von swisstopo.' : 'Karte von OpenStreetMap.');
 }
 
 const loadMap = connect('#load-map', async () => {
@@ -566,7 +683,7 @@ const loadStations = connect('#load-stations', async () => {
     .sort((a, b) => a.km - b.km);
   if (from !== origin) return;
   const nearest = stations.slice(0, 5);
-  $('#stations-origin').text(` bei ${from.label}`);
+  swap('#stations-origin', ` bei ${from.label}`);
 
   // Radar bis 5 km. Die Wurzel-Skala zieht die Mitte auseinander, wo die nächsten Stationen liegen.
   const radar = document.getElementById('radar');
@@ -584,6 +701,8 @@ const loadStations = connect('#load-stations', async () => {
     parts.push(svg('circle', { class: 'far', r: 1.4, cx: spot(station).x, cy: spot(station).y }));
   }
   parts.push(svg('circle', { class: 'far', r: 3 }));
+  // Suchstrahl, der wie auf einem Radarschirm kreist.
+  parts.unshift(svg('path', { class: 'sweep', d: 'M0 0 L0 -100 A100 100 0 0 1 64.3 -76.6 Z' }));
 
   const $list = $('#stations-result').empty();
   stationMarkers.splice(0).forEach(marker => marker.remove());
@@ -598,7 +717,7 @@ const loadStations = connect('#load-stations', async () => {
       .on('click', () => showOnMap(station, index))
       .on('pointerenter focus', () => highlight(true))
       .on('pointerleave blur', () => highlight(false));
-    $('<li></li>').append($button).appendTo($list);
+    $('<li></li>').css('--i', index).append($button).appendTo($list);
 
     const group = svg('g', { class: 'near', 'data-station': index, transform: `translate(${spot(station).x} ${spot(station).y})` });
     group.append(svg('circle', { r: 6.5 }), svg('text', {}, index + 1));
@@ -672,6 +791,13 @@ $('#report-form').on('submit', async event => {
     const problem = RULES[field](report[field]);
     $input.attr('aria-invalid', problem ? 'true' : null).attr('aria-describedby', `report-${field}-error`);
     $(`#report-${field}-error`).text(problem);
+    const $field = $input.closest('.field').toggleClass('ok', !problem && report[field] !== '');
+    if (problem) {
+      // Falsche Felder schütteln kurz den Kopf.
+      $field.removeClass('shake');
+      void $field[0].offsetWidth;
+      $field.addClass('shake');
+    }
     if (problem && !firstBad) firstBad = $input;
   });
   if (firstBad) {
@@ -699,6 +825,9 @@ $('#report-form').on('submit', async event => {
     });
     $status.text('Gesendet. Das ist beim Server angekommen:');
     $form[0].reset();
+    $form.find('.field').removeClass('ok');
+    const box = $submit[0].getBoundingClientRect();
+    spark(box.left + box.width / 2, box.top, 40, 420);
   } catch (error) {
     $status.text('Senden fehlgeschlagen. Die Eingaben sind noch da, bitte nochmals versuchen.').addClass('bad');
     console.error('report', error);
@@ -707,12 +836,75 @@ $('#report-form').on('submit', async event => {
   }
 });
 
+// Schon beim Verlassen eines Felds zeigen, ob es stimmt.
+$('#report-form').on('blur', 'input, select, textarea', event => {
+  const field = event.target.name;
+  const value = tidy(event.target.value, LIMITS[field]);
+  if (!value && field !== 'sky') return; // leere Felder erst beim Senden bemängeln
+  const problem = RULES[field](value);
+  $(event.target).attr('aria-invalid', problem ? 'true' : null).closest('.field').toggleClass('ok', !problem && value !== '');
+  $(`#report-${field}-error`).text(problem);
+});
+
+/* ---------- Kleine Effekte ---------- */
+
+// Tippen spritzt Farbe: die Punkte fliegen dort weg, wo der Text gerade endet.
+const ruler = document.createElement('canvas').getContext('2d');
+$(document).on('input', 'input:not([type="range"]), textarea', event => {
+  const input = event.target;
+  const box = input.getBoundingClientRect();
+  const style = getComputedStyle(input);
+  ruler.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const line = input.value.split('\n').at(-1);
+  const x = box.left + parseFloat(style.paddingLeft) + Math.min(ruler.measureText(line).width % Math.max(1, box.width), box.width - 8);
+  // Jeder Anschlag lässt Tropfen fallen, die sich auf dem Strich des Felds sammeln.
+  for (let n = 0; n < 2; n += 1) drop(x + (Math.random() - 0.5) * 12, box.bottom - 18 - Math.random() * 8, (Math.random() - 0.5) * 50, -30 * Math.random(), 1.5 + Math.random() * 1.1, n === 0);
+}).on('focusout', 'input, select, textarea', event => shake(event.target));
+
+// Eigener Mauszeiger: ein Punkt, der über Bedienelementen zum Ring wird. Nur mit echter Maus.
+if (!still && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  const $cursor = $('<div class="cursor" aria-hidden="true"></div>').appendTo('body');
+  const spot = { x: -100, y: -100, tx: -100, ty: -100, moving: false };
+  const follow = () => {
+    spot.x += (spot.tx - spot.x) * 0.35;
+    spot.y += (spot.ty - spot.y) * 0.35;
+    $cursor[0].style.transform = `translate(${spot.x}px, ${spot.y}px)`;
+    spot.moving = Math.abs(spot.tx - spot.x) + Math.abs(spot.ty - spot.y) > 0.2;
+    if (spot.moving) requestAnimationFrame(follow);
+  };
+  $(document).on('pointermove', event => {
+    spot.tx = event.clientX;
+    spot.ty = event.clientY;
+    $cursor.toggleClass('big', Boolean(event.target.closest('button, a, input, select, textarea, canvas, .leaflet-container, .radar .near')));
+    if (!spot.moving) { spot.moving = true; requestAnimationFrame(follow); }
+  }).on('pointerleave', () => $cursor.addClass('gone')).on('pointerenter', () => $cursor.removeClass('gone'));
+}
+
+// Abschnitte schieben sich beim ersten Erscheinen ins Bild. Ohne JavaScript bleiben sie einfach sichtbar.
+if (!still) {
+  document.documentElement.classList.add('motion');
+  const seen = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add('in');
+      seen.unobserve(entry.target);
+    });
+  }, { rootMargin: '0px 0px -8% 0px' });
+  document.querySelectorAll('.poster > section > [class*="col-"], .masthead > *, .colophon').forEach((node, index) => {
+    node.classList.add('reveal');
+    node.style.transitionDelay = `${(index % 2) * 90}ms`;
+    seen.observe(node);
+  });
+}
+
 /* ---------- Bildschleife ---------- */
 
 let previous = performance.now();
 let painted = '';
 let recolour = 0;
 let numeralVisible = true;
+let rainDebt = 0;
+let nextFlash = 0;
 new IntersectionObserver(entries => { numeralVisible = entries[0].isIntersecting; }).observe(numeral.canvas);
 
 function frame(now) {
@@ -720,6 +912,14 @@ function frame(now) {
   const delta = Math.min((now - previous) / 1000, 0.05);
   previous = now;
   if (weather) {
+    // Mit Schwung losgelassen dreht der Ring weiter und läuft aus.
+    if (spin) {
+      selected = (selected + spin * delta + 24) % 24;
+      shown = selected;
+      spin *= Math.exp(-delta * 1.7);
+      if (Math.abs(spin) < 0.4) spin = 0;
+    }
+    if (dial.growing || dialDirty) { painted = ''; dialDirty = false; }
     const goal = selected ?? currentHour();
     shown = shown === null ? goal : shown + (goal - shown) * Math.min(1, delta * 6);
     if (Math.abs(goal - shown) < 0.005) shown = goal;
@@ -729,24 +929,61 @@ function frame(now) {
       paint(shown, weather.sunrise, weather.sunset);
       render();
       plotter.draw();
+      if (!atlas.zooming) atlas.draw();
       // Highcharts neu einzufärben ist teuer: erst, wenn die Farbe zur Ruhe kommt.
       clearTimeout(recolour);
       recolour = setTimeout(inkChart, 250);
     }
   }
   if (numeralVisible) numeral.frame(delta);
+
+  // Das Wetter greift auf die ganze Seite über: Regen und Schnee fallen durchs Fenster,
+  // landen auf Text und Feldern; bei Gewitter blitzt das Plakat ins Negativ.
+  const sky = numeral.weather;
+  if (!still && !document.hidden && sky.fall > 0) {
+    const to = (sky.dir + 180) * Math.PI / 180;
+    rainDebt += delta * (sky.snow ? 16 : 10 + sky.fall * 230);
+    while (rainDebt > 1) {
+      rainDebt -= 1;
+      drop(Math.random() * innerWidth, -8, Math.sin(to) * sky.wind * 6, sky.snow ? 30 : 320 + Math.random() * 260, sky.snow ? 2 + Math.random() * 1.6 : 1.4 + Math.random() * 1.4, false, sky.snow);
+    }
+    if (sky.storm && now > nextFlash) {
+      nextFlash = now + 5000 + Math.random() * 7000;
+      const root = document.documentElement;
+      root.classList.add('flash');
+      setTimeout(() => root.classList.remove('flash'), 70);
+      setTimeout(() => root.classList.add('flash'), 190);
+      setTimeout(() => root.classList.remove('flash'), 240);
+    }
+  }
 }
 
 /* ---------- Start ---------- */
 
-showPlace();
+// Erster Besuch: die Kugel dreht sich, bis der ungefähre Standort über die IP-Adresse da ist.
+// Klappt das nicht, bleibt es bei Zürich.
+async function begin() {
+  if (!remembered) {
+    atlas.idle(25, place.lon);
+    try {
+      const ip = await getJSON('https://ipapi.co/json/', { timeout: 2500 });
+      if (Number.isFinite(ip.latitude) && Number.isFinite(ip.longitude) && ip.city) {
+        place = { lat: ip.latitude, lon: ip.longitude, name: String(ip.city).slice(0, 60), guessed: true };
+        $locStatus.text('Geschätzt über deine IP-Adresse.');
+      }
+    } catch { /* Zürich */ }
+  }
+  showPlace();
+  loadWeather();
+  loadMap().then(loadStations);
+}
+
 document.fonts.load('900 100px Archivo').catch(() => {}).finally(() => numeral.layout());
-loadWeather();
+begin();
 loadBitcoin();
 loadCandles();
 openFeed();
 loadCat();
-loadMap().then(loadStations);
 setInterval(() => { if (!document.hidden) loadWeather(); }, 5 * 60 * 1000);
 setInterval(() => { if (!document.hidden) loadBitcoin(); }, 60 * 1000);
 setInterval(() => { viewKey = ''; painted = ''; }, 60 * 1000); // Uhrzeit und «Jetzt» nachführen

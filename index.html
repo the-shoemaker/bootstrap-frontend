@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <canvas id="atlas" class="atlas" aria-hidden="true"></canvas>
     <p class="edition" aria-hidden="true" id="edition"></p>
 
     <main class="poster container-fluid">
@@ -45,29 +46,26 @@
           <h1 id="weather-temperature" class="visually-hidden" aria-live="polite">Temperatur wird geladen</h1>
           <canvas id="numeral" class="numeral" aria-hidden="true"></canvas>
           <p id="weather-sentence" class="sentence">Wetter wird geladen …</p>
-          <p id="weather-day" class="sentence quiet"></p>
-          <p class="caption">
-            Die Ziffern bestehen aus Punkten, die das Wetter spüren: Wind schiebt sie, Regen wäscht sie aus.
-            Mit der Maus lassen sie sich wegdrücken.
-            <button id="load-weather" class="plain" type="button">Wetter abrufen</button>
-          </p>
+          <dl id="weather-facts" class="facts"></dl>
+          <p class="actions"><button id="load-weather" class="plain" type="button">Wetter abrufen</button></p>
         </div>
 
         <div class="col-12 col-lg-5">
-          <canvas id="dial" class="dial" aria-hidden="true"></canvas>
+          <div class="dial-wrap">
+            <canvas id="dial" class="dial" aria-hidden="true"></canvas>
+            <p id="dial-tip" class="dial-tip" hidden></p>
+          </div>
           <label class="visually-hidden" for="hour-range">Stunde des Tages</label>
           <input id="hour-range" class="visually-hidden" type="range" min="0" max="23" step="1" />
-          <p class="caption">
-            Am Ring drehen, um durch den Tag zu gehen: das Plakat färbt sich mit dem Sonnenstand um.
-            Die Bögen zeigen die Temperatur jeder Stunde, der rote Ring die Regenwahrscheinlichkeit, der Pfeil den Wind.
-          </p>
+          <p class="caption">Ring drehen oder anwerfen.</p>
         </div>
       </section>
 
+      <div id="ticker" class="ticker" aria-hidden="true"><span></span></div>
+
       <section class="row gy-3">
         <div class="col-12 col-lg-3">
-          <h2 class="lede">Fünf Tage voraus.</h2>
-          <p class="caption">Temperatur als Linie, Niederschlag als Säulen, die Nächte grau hinterlegt.</p>
+          <h2 class="lede">Fünf Tage.</h2>
         </div>
         <div class="col-12 col-lg-9">
           <div id="forecast-chart" class="forecast"></div>
@@ -81,10 +79,7 @@
           <p class="sentence">
             Franken für einen Bitcoin. Das sind <span id="bitcoin-usd">—</span> Dollar<span id="bitcoin-change"></span>.
           </p>
-          <p class="caption">
-            <span id="bitcoin-feed">Preis von CoinGecko.</span>
-            <button id="load-bitcoin" class="plain" type="button">Preis abrufen</button>
-          </p>
+          <p class="actions"><button id="load-bitcoin" class="plain" type="button">Preis abrufen</button></p>
         </div>
         <div class="col-12 col-lg-7">
           <canvas id="plotter" class="plotter" role="img" aria-label="Bitcoin-Kurs der letzten drei Stunden in Franken"></canvas>
@@ -94,17 +89,16 @@
       <section class="row gy-4">
         <div class="col-12 col-md-5">
           <h2 class="visually-hidden">Katzenbild</h2>
-          <button id="load-cat" class="cat" type="button" aria-label="Neues Katzenbild laden">
+          <button id="load-cat" class="cat" type="button" aria-label="Neues Katzenbild laden" title="Nächste Katze">
             <span class="cat-ink">
               <img id="cat-image" alt="" />
               <canvas id="cat-screen"></canvas>
             </span>
           </button>
-          <p class="caption">Eine zufällige Katze, live gerastert wie im Zeitungsdruck. Anklicken für die nächste.</p>
         </div>
 
         <div class="col-12 col-md-7">
-          <h2 class="lede">Die fünf nächsten Ladestationen<span id="stations-origin"> bei Winterthur</span>.</h2>
+          <h2 class="lede">Laden<span id="stations-origin"> bei Winterthur</span>.</h2>
           <div class="stations">
             <svg id="radar" class="radar" viewBox="-112 -112 224 224" role="img" aria-label="Ladestationen im Umkreis von 5 km, Norden oben"></svg>
             <ol id="stations-result" class="station-list" aria-live="polite"></ol>
@@ -116,9 +110,6 @@
             <button id="load-stations" class="plain" type="button">Stationen abrufen</button>
           </form>
           <p id="plz-status" class="status" role="status"></p>
-          <p class="caption">
-            Jeder Punkt ist eine Station im Umkreis von 5 km, Norden oben. Eine Station anklicken zeigt sie auf der Karte.
-          </p>
         </div>
       </section>
 
@@ -126,19 +117,13 @@
         <div class="col-12">
           <h2 class="visually-hidden">Karte</h2>
           <div id="map-result" class="map"></div>
-          <p class="caption">
-            <span id="map-source">Landeskarte von swisstopo.</span> Die Ortssuche ganz oben zentriert auch die Karte.
-            <button id="load-map" class="plain" type="button">Karte auf den Ort zentrieren</button>
-          </p>
+          <p class="actions"><button id="load-map" class="plain" type="button">Karte zentrieren</button></p>
         </div>
       </section>
 
       <section class="row gy-4">
         <div class="col-12 col-lg-5">
-          <h2 class="lede">Und bei dir? Schick eine Wettermeldung.</h2>
-          <p class="caption">
-            Die Meldung geht an einen Test-Endpunkt, der sie zurückschickt. Eingaben werden geprüft und bereinigt, bevor sie gesendet oder angezeigt werden.
-          </p>
+          <h2 class="lede">Und bei dir?</h2>
         </div>
         <div class="col-12 col-lg-7">
           <form id="report-form" class="report" novalidate>

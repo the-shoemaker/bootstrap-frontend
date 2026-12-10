@@ -20,4 +20,9 @@ Jede Funktion hängt an einem Button und läuft beim Öffnen einmal von selbst.
 - **Punkt-Ziffern**: die Temperatur besteht aus einigen tausend Punkten mit Federphysik. Wind verschiebt sie in Windrichtung, Regen und Schnee lassen Punkte fallen, bei Gewitter zucken sie, im Nebel pulsieren sie. Die Maus drückt sie weg, ein Klick sprengt sie.
 - «Mein Standort» nutzt die Standortfreigabe des Browsers und BigDataCloud für den Ortsnamen, ohne Freigabe grob die IP-Adresse (ipapi.co). Der gewählte Ort bleibt im `localStorage`.
 
-Bei `prefers-reduced-motion` stehen die Punkte still. Öffentliche Dienste können Anfragen begrenzen; bei Fehlern den jeweiligen Button nochmals drücken. Der ursprüngliche Strukturentwurf liegt in `wireframe.svg`.
+- **Atlas im Hintergrund**: die Erde als Strichzeichnung (Ländergrenzen aus world-atlas, Gradnetz). Bei jedem Ortswechsel fliegt die Ansicht zur Kugel hinaus, dreht hinüber und zoomt hinein; nah am Ort blenden Höhenlinien ein, berechnet aus Höhenkacheln (Terrarium, AWS Open Data) mit Marching Squares. Währenddessen biegt sich der Inhalt zur Seite.
+- **Wetter auf der Seite**: bei Regen oder Schnee fallen Tropfen durchs ganze Fenster, landen auf Textzeilen, Knöpfen und Feldern, türmen sich und tropfen weiter. Starker Wind legt die Schrift schräg, bei Gewitter blitzt das Plakat ins Negativ. Das gilt auch für die am Ring gewählte Stunde.
+- **Eingabefelder**: Tippen lässt Tropfen auf den Strich des Felds fallen, der Fokus zieht einen Akzentstrich, gültige Felder bekommen ein Häkchen, falsche schütteln sich.
+- **Erster Besuch**: ohne gespeicherten Ort wird der ungefähre Standort über die IP-Adresse geschätzt (ipapi.co); schlägt das fehl, bleibt es bei Zürich.
+
+Bei `prefers-reduced-motion` stehen die Punkte still, Tropfen, Blitz und Flug entfallen. Öffentliche Dienste können Anfragen begrenzen; bei Fehlern den jeweiligen Button nochmals drücken. Der ursprüngliche Strukturentwurf liegt in `wireframe.svg`.

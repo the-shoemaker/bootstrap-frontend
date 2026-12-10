@@ -19,15 +19,46 @@
   --bs-link-color-rgb: 20, 20, 20;
 }
 
+/* Nichts wird innerhalb der Seite abgeschnitten; nur der Fensterrand begrenzt (z. B. das Laufband). */
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   background: var(--ground);
   color: var(--ink);
   font-family: var(--font);
   font-variant-numeric: tabular-nums;
+  border-top: 10px solid var(--accent);
+}
+
+/* Papierkorn: ein festes Rauschbild, das nie neu berechnet wird. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: .07;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5  0 0 0 0 .5  0 0 0 0 .5  0 0 0 1.4 -.35'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Strichkarte der Erde hinter dem ganzen Plakat. */
+.atlas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .poster {
+  position: relative;
+  z-index: 1;
   max-width: 1500px;
+  margin-inline: auto;
   padding: clamp(20px, 3vw, 40px) var(--gutter) 4rem;
 }
 
@@ -72,10 +103,16 @@ a:hover {
 /* ---------- Text ---------- */
 
 .place {
+  width: fit-content;
   font-size: var(--t-place);
   font-weight: 800;
   letter-spacing: -.035em;
   line-height: .95;
+  cursor: default;
+}
+
+.place span {
+  transition: font-weight .35s cubic-bezier(.2, .8, .2, 1);
 }
 
 .meta,
@@ -104,21 +141,72 @@ a:hover {
 }
 
 .sentence {
+  width: fit-content;
   max-width: 30ch;
-  font-size: var(--t-lede);
+  font-size: clamp(1.9rem, 3.4vw, 3rem);
   font-weight: 700;
   line-height: 1.12;
   letter-spacing: -.015em;
   text-wrap: balance;
 }
 
-.sentence.quiet {
-  margin-top: .5rem;
-  font-weight: 400;
+/* Messwerte als kleine Tabelle unter dem Wetterwort. */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.1rem 1.5rem;
+  max-width: 34rem;
+  margin: 1.5rem 0 0;
+}
+
+.facts div {
+  padding-top: .5rem;
+  border-top: 2px solid var(--ink);
+}
+
+.facts dt {
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
   color: var(--soft);
 }
 
+.facts dd {
+  width: fit-content;
+  margin: .1rem 0 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+}
+
+.actions {
+  margin-top: 1.25rem;
+  font-size: var(--t-caption);
+}
+
+/* Starker Wind legt die grosse Schrift schräg (--lean kommt aus app.js). */
+.place,
+.sentence,
 .lede {
+  transform: skewX(calc(var(--lean, 0) * -1deg));
+  transform-origin: left bottom;
+  transition: transform 1s cubic-bezier(.2, .8, .2, 1);
+}
+
+/* Blitz: das ganze Plakat springt für einen Moment ins Negativ. */
+.flash {
+  filter: invert(1);
+}
+
+::selection {
+  background: var(--accent);
+  color: #fff;
+}
+
+.lede {
+  width: fit-content;
   max-width: 22ch;
   margin: 0;
   font-size: var(--t-lede);
@@ -159,19 +247,25 @@ textarea {
   border-radius: 0;
 }
 
+/* Beim Überfahren läuft die Akzentfarbe von links in den Knopf. */
 .solid {
   padding: .55rem 1rem;
   border: 2px solid var(--ink);
-  background: var(--ink);
+  background: linear-gradient(var(--accent), var(--accent)) no-repeat left / 0 100% var(--ink);
   color: var(--ground);
   font-weight: 700;
   white-space: nowrap;
+  transition: background-size .3s cubic-bezier(.2, .8, .2, 1), border-color .3s, color .3s, scale .12s;
 }
 
 .solid:hover {
-  background: var(--accent);
+  background-size: 100% 100%;
   border-color: var(--accent);
   color: #fff;
+}
+
+.solid:active {
+  scale: .96;
 }
 
 .plain {
@@ -194,6 +288,7 @@ button[aria-busy="true"] {
   opacity: .5;
 }
 
+/* Beim Fokus zieht sich ein Akzentstrich von links unter das Feld und füllt es leicht. */
 input,
 select,
 textarea {
@@ -202,7 +297,18 @@ textarea {
   padding: .5rem 0;
   border: 0;
   border-bottom: 2px solid var(--ink);
-  background: transparent;
+  background:
+    linear-gradient(var(--accent), var(--accent)) no-repeat left bottom / 0 4px,
+    linear-gradient(color-mix(in srgb, var(--ink) 8%, transparent), color-mix(in srgb, var(--ink) 8%, transparent)) no-repeat left bottom / 100% 0;
+  transition: background-size .4s cubic-bezier(.2, .8, .2, 1), padding .3s;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  padding-inline: .6rem;
+  background-size: 100% 4px, 100% 100%;
 }
 
 input::placeholder {
@@ -253,21 +359,67 @@ input::placeholder {
 /* ---------- Heute ---------- */
 
 .numeral {
+  --bleed: min(44px, var(--gutter));
   display: block;
-  width: 100%;
+  width: calc(100% + var(--bleed) * 2);
+  margin-inline: calc(var(--bleed) * -1);
   height: clamp(150px, 27vw, 400px);
-  margin: .25rem 0 1.25rem;
+  margin-block: .25rem 1.25rem;
   touch-action: pan-y;
   cursor: crosshair;
 }
 
+.dial-wrap {
+  position: relative;
+  width: min(100%, 560px);
+  margin-inline: auto;
+}
+
 .dial {
   display: block;
-  width: min(100%, 560px);
+  width: 100%;
   aspect-ratio: 1;
-  margin-inline: auto;
   touch-action: none;
   cursor: grab;
+}
+
+.dial-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  padding: .3rem .6rem;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: var(--t-caption);
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---------- Laufband ---------- */
+
+.ticker {
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+  white-space: nowrap;
+  font-size: clamp(3rem, 9vw, 7.5rem);
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -.03em;
+  color: transparent;
+  -webkit-text-stroke: 1.5px var(--ink);
+}
+
+.ticker span {
+  display: inline-block;
+  padding-left: .3em;
+  will-change: transform;
+  animation: ticker 50s linear infinite;
+}
+
+.ticker:hover span {
+  animation-play-state: paused;
 }
 
 .dial:active {
@@ -279,6 +431,14 @@ input::placeholder {
 }
 
 /* ---------- Bitcoin ---------- */
+
+.price span span {
+  display: inline-block;
+}
+
+.price .roll {
+  animation: roll .45s cubic-bezier(.2, .8, .2, 1);
+}
 
 .price {
   font-size: var(--t-price);
@@ -376,6 +536,16 @@ input::placeholder {
   paint-order: stroke;
 }
 
+.radar .sweep {
+  fill: var(--ink);
+  opacity: .1;
+  animation: sweep 7s linear infinite;
+}
+
+.radar .near circle {
+  animation: pop .5s cubic-bezier(.2, 1.6, .4, 1) backwards;
+}
+
 .radar .ring {
   fill: none;
   stroke: var(--hair);
@@ -437,10 +607,16 @@ input::placeholder {
   color: var(--accent);
 }
 
+.station-list button {
+  background: linear-gradient(var(--ink), var(--ink)) no-repeat left / 0 100%;
+  transition: background-size .3s cubic-bezier(.2, .8, .2, 1), color .2s, padding .3s;
+}
+
 .station-list button:hover,
 .station-list button.hot {
-  background: var(--ink);
+  background-size: 100% 100%;
   color: var(--ground);
+  padding-inline: .6rem;
 }
 
 .station-list .name {
@@ -486,6 +662,10 @@ input::placeholder {
   font: 800 12px/1 var(--font);
 }
 
+.leaflet-marker-icon .pin {
+  animation: pop .45s cubic-bezier(.2, 1.6, .4, 1) backwards;
+}
+
 .pin.here {
   background: #141414;
 }
@@ -507,12 +687,50 @@ input::placeholder {
   grid-column: 1 / -1;
 }
 
+.field {
+  position: relative;
+}
+
 .field label {
   display: block;
+  width: fit-content;
   font-size: var(--t-caption);
   font-weight: 700;
   letter-spacing: .08em;
   text-transform: uppercase;
+  transition: color .25s, letter-spacing .35s cubic-bezier(.2, .8, .2, 1);
+}
+
+.field:focus-within label {
+  color: var(--accent);
+  letter-spacing: .2em;
+}
+
+/* Häkchen, das sich zeichnet, sobald ein Feld stimmt. */
+.field::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 1.1rem;
+  height: .6rem;
+  border: solid var(--accent);
+  border-width: 0 0 3px 3px;
+  rotate: -45deg;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path .35s cubic-bezier(.2, .8, .2, 1);
+}
+
+.field.ok::after {
+  clip-path: inset(0);
+}
+
+.field.wide:last-child::after {
+  display: none;
+}
+
+.field.shake {
+  animation: shake .35s;
 }
 
 .field [aria-invalid="true"] {
@@ -524,6 +742,10 @@ input::placeholder {
   margin-top: .3rem;
   font-size: var(--t-caption);
   font-weight: 700;
+}
+
+.receipt:not([hidden]) {
+  animation: print .7s cubic-bezier(.2, .8, .2, 1);
 }
 
 .receipt {
@@ -554,6 +776,110 @@ input::placeholder {
   font-size: var(--t-caption);
   line-height: 1.5;
   color: var(--soft);
+}
+
+/* ---------- Zeiger, Funken, Einblenden ---------- */
+
+.sparks {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cursor {
+  position: fixed;
+  top: -7px;
+  left: -7px;
+  z-index: 2000;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  mix-blend-mode: difference;
+  pointer-events: none;
+  transition: scale .25s cubic-bezier(.2, .8, .2, 1), opacity .2s;
+}
+
+.cursor.big {
+  scale: 3.2;
+}
+
+.cursor.gone {
+  opacity: 0;
+}
+
+.motion .reveal {
+  opacity: 0;
+  translate: 0 28px;
+  transition: opacity .7s, translate .8s cubic-bezier(.2, .8, .2, 1);
+}
+
+.motion .reveal.in {
+  opacity: 1;
+  translate: 0;
+}
+
+/* Neu geladene Listen und Meldungen bauen sich auf statt aufzuspringen. */
+.station-list li {
+  animation: arrive .5s cubic-bezier(.2, .8, .2, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+.status:not(:empty),
+.error:not(:empty),
+.finder-results:not([hidden]),
+.when button:not([hidden]),
+.dial-tip:not([hidden]) {
+  animation: arrive .3s cubic-bezier(.2, .8, .2, 1);
+}
+
+.radar .far {
+  animation: fade .6s backwards;
+}
+
+@keyframes arrive {
+  from { opacity: 0; translate: 0 .6em; }
+}
+
+@keyframes fade {
+  from { opacity: 0; }
+}
+
+@keyframes ticker {
+  to { transform: translateX(-50%); }
+}
+
+@keyframes sweep {
+  to { rotate: 360deg; }
+}
+
+@keyframes pop {
+  from { scale: 0; }
+}
+
+@keyframes roll {
+  from { translate: 0 70%; opacity: 0; }
+}
+
+@keyframes shake {
+  20% { translate: -8px 0; }
+  45% { translate: 7px 0; }
+  70% { translate: -4px 0; }
+}
+
+@keyframes print {
+  from { clip-path: inset(0 0 100% 0); translate: 0 -12px; }
+  to { clip-path: inset(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker span,
+  .radar .sweep {
+    animation: none;
+  }
 }
 
 @media (max-width: 575.98px) {
